@@ -190,7 +190,12 @@
     openProgress: 0
   };
 
-  const checkpoint = { x: 84, y: H - 42 };
+  let checkpoint = { x: 84, y: H - 42 };
+  const level2Checkpoints = [
+    { x: 84, y: H - 42, activated: true },
+    { x: 142, y: 265 - 24, activated: false },
+    { x: 757, y: 265 - 24, activated: false }
+  ];
 
   const level1HazardGears = [
     { x: 320, y: 310, r: 26, teeth: 10, speed: 2.2, angle: 0 },
@@ -265,6 +270,8 @@
     gravityWarningTimer = 0;
     pendingGravityShift = false;
     visualGravityAngle = 0;
+    checkpoint = { x: 84, y: H - 42 };
+    level2Checkpoints.forEach((cp, i) => { cp.activated = i === 0; });
     heatNodes.forEach((n) => { n.energy = 0; });
     updateHUD();
   }
@@ -648,6 +655,19 @@
             player.y += overlapY;
             player.vy = 0;
           }
+        }
+      }
+    }
+
+    // Level 2 multiple checkpoints: activate & save progress
+    if (currentLevel === 2) {
+      for (const cp of level2Checkpoints) {
+        if (!cp.activated && Math.hypot(player.x - cp.x, player.y - cp.y) < 32) {
+          cp.activated = true;
+          checkpoint = { x: cp.x, y: cp.y };
+          spawnParticles(cp.x, cp.y, "#4fd8eb", 14, 130);
+          addPopup(cp.x, cp.y - 24, "CHECKPOINT SAVED!", "#4fd8eb");
+          playTone(720, "sine", 0.12, 0.07);
         }
       }
     }
@@ -1204,18 +1224,21 @@
   }
 
   function drawHazardsAndCheckpoint() {
-    // Safe Checkpoint pad
-    ctx.save();
-    ctx.fillStyle = "rgba(79, 216, 235, 0.18)";
-    ctx.strokeStyle = "#4fd8eb";
-    ctx.lineWidth = 2;
-    ctx.fillRect(checkpoint.x - 24, H - 22, 48, 6);
-    ctx.strokeRect(checkpoint.x - 24, H - 22, 48, 6);
-    ctx.font = "bold 9px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#4fd8eb";
-    ctx.fillText("SAFE", checkpoint.x, H - 28);
-    ctx.restore();
+    // Safe Checkpoint pads
+    const cps = currentLevel === 2 ? level2Checkpoints : [{ ...checkpoint, activated: true }];
+    cps.forEach((cp) => {
+      ctx.save();
+      ctx.fillStyle = cp.activated ? "rgba(79, 216, 235, 0.25)" : "rgba(180, 180, 180, 0.12)";
+      ctx.strokeStyle = cp.activated ? "#4fd8eb" : "#8b775c";
+      ctx.lineWidth = 2;
+      ctx.fillRect(cp.x - 24, cp.y + 20, 48, 6);
+      ctx.strokeRect(cp.x - 24, cp.y + 20, 48, 6);
+      ctx.font = "bold 9px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = cp.activated ? "#4fd8eb" : "#8b775c";
+      ctx.fillText(cp.activated ? "SAVED" : "CHECKPOINT", cp.x, cp.y + 14);
+      ctx.restore();
+    });
 
     // Stationary mechanical obstacles with hazard stripes
     mechanicalObstacles.forEach((obs) => {
