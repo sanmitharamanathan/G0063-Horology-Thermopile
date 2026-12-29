@@ -121,11 +121,14 @@
     animState: "idle"
   };
 
+  // Level 1 beginner-friendly stepping-stone platforms
   const platforms = [
     { x: 48, y: 250, w: 145, h: 16 },
     { x: 707, y: 250, w: 145, h: 16 },
     { x: 120, y: 410, w: 175, h: 14 },
-    { x: 605, y: 410, w: 175, h: 14 }
+    { x: 605, y: 410, w: 175, h: 14 },
+    { x: 240, y: 330, w: 120, h: 14 },
+    { x: 540, y: 330, w: 120, h: 14 }
   ];
 
   const thermalNodes = {
@@ -519,6 +522,19 @@
     }
     if (auxDoor.unlocked && auxDoor.openProgress < 1) {
       auxDoor.openProgress = Math.min(1, auxDoor.openProgress + dt * 0.9);
+    }
+
+    // Enter open Auxiliary Door to complete Level 1
+    if (auxDoor.unlocked && auxDoor.openProgress >= 0.8) {
+      const doorCenterY = auxDoor.y + auxDoor.h / 2;
+      if (Math.hypot(player.x - auxDoor.x, player.y - doorCenterY) < 34) {
+        score += 500;
+        addPopup(auxDoor.x, auxDoor.y - 30, "LEVEL 1 COMPLETE! +500V", "#4fd8eb");
+        playTone(660, "triangle", 0.15, 0.08);
+        setTimeout(() => playTone(880, "sine", 0.25, 0.08), 100);
+        endGame();
+        return;
+      }
     }
     const TRANSFER_COST = 30;
     coolingEmbers.forEach((ce) => {
@@ -1140,6 +1156,45 @@
     });
   }
 
+  function drawLevelGuidance() {
+    ctx.save();
+    // Objective banner at top-center
+    const objectiveText = auxDoor.unlocked
+      ? "LEVEL 1: Enter the Open AUX DOOR!"
+      : thermalEnergy >= auxDoor.cost
+        ? "LEVEL 1: Enough Energy! Approach AUX DOOR (80J)"
+        : `LEVEL 1: Collect ${auxDoor.cost}J from Nodes & Embers (${thermalEnergy}/${auxDoor.cost}J)`;
+
+    ctx.fillStyle = "rgba(18, 12, 8, 0.78)";
+    ctx.strokeStyle = "#b88635";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - 230, 12, 460, 26, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = auxDoor.unlocked ? "#4fd8eb" : "#e7c275";
+    ctx.fillText(objectiveText, W / 2, 29);
+
+    // Animated directional chevron guiding player to next target
+    const target = auxDoor.unlocked || thermalEnergy >= auxDoor.cost
+      ? { x: auxDoor.x, y: auxDoor.y - 28, color: "#4fd8eb" }
+      : { x: thermalNodes[thermopileMode].x, y: thermalNodes[thermopileMode].y - 34, color: thermalNodes[thermopileMode].color };
+
+    const bounce = Math.sin(elapsed * 6) * 5;
+    ctx.translate(target.x, target.y + bounce);
+    ctx.fillStyle = target.color;
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.lineTo(-8, -4);
+    ctx.lineTo(8, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function draw() {
     ctx.save();
     if (shakeTime > 0) {
@@ -1161,6 +1216,9 @@
 
     // Rotating hazard gears, stationary obstacles, and safe checkpoint
     drawHazardsAndCheckpoint();
+
+    // Level 1 visual guidance & objective banner
+    if (state === "playing") drawLevelGuidance();
 
     // Items
     items.forEach((it) => {
