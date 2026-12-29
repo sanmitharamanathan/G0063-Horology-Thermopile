@@ -99,7 +99,8 @@
   ];
 
   // Game state
-  let state = "start"; // "start" | "playing" | "gameover"
+  let state = "start"; // "start" | "playing" | "paused" | "victory" | "gameover"
+  let currentLevel = 1;
   let score = 0;
   let thermalEnergy = 0;
   let thermopileMode = "hot"; // "hot" | "cold"
@@ -131,8 +132,8 @@
     animState: "idle"
   };
 
-  // Level 1 beginner-friendly stepping-stone platforms
-  const platforms = [
+  // Level-specific layouts
+  const level1Platforms = [
     { x: 48, y: 250, w: 145, h: 16 },
     { x: 707, y: 250, w: 145, h: 16 },
     { x: 120, y: 410, w: 175, h: 14 },
@@ -140,6 +141,18 @@
     { x: 240, y: 330, w: 120, h: 14 },
     { x: 540, y: 330, w: 120, h: 14 }
   ];
+
+  const level2Platforms = [
+    { x: 40, y: 430, w: 120, h: 14 },
+    { x: 205, y: 355, w: 110, h: 14 },
+    { x: 80, y: 265, w: 125, h: 14 },
+    { x: 375, y: 240, w: 150, h: 14 },
+    { x: 695, y: 265, w: 125, h: 14 },
+    { x: 585, y: 355, w: 110, h: 14 },
+    { x: 740, y: 430, w: 120, h: 14 }
+  ];
+
+  let platforms = level1Platforms;
 
   const thermalNodes = {
     hot: { x: 120, y: 210, r: 18, color: "#ff8c2b", label: "HOT NODE" },
@@ -163,10 +176,18 @@
 
   const checkpoint = { x: 84, y: H - 42 };
 
-  const hazardGears = [
+  const level1HazardGears = [
     { x: 320, y: 310, r: 26, teeth: 10, speed: 2.2, angle: 0 },
     { x: 580, y: 310, r: 26, teeth: 10, speed: -2.2, angle: 0.5 }
   ];
+
+  const level2HazardGears = [
+    { x: 260, y: 280, r: 26, teeth: 10, speed: 2.9, angle: 0 },
+    { x: 450, y: 175, r: 28, teeth: 12, speed: -3.2, angle: 0.3 },
+    { x: 640, y: 280, r: 26, teeth: 10, speed: -2.9, angle: 0.6 }
+  ];
+
+  let hazardGears = level1HazardGears;
 
   const mechanicalObstacles = [
     { x: 350, y: H - 18 - 34, w: 32, h: 34 },
@@ -207,6 +228,10 @@
   }
 
   function startGame(level = 1) {
+    currentLevel = level;
+    platforms = level === 2 ? level2Platforms : level1Platforms;
+    hazardGears = level === 2 ? level2HazardGears : level1HazardGears;
+    auxDoor.cost = level === 2 ? 120 : 80;
     resetGame();
     if (levelBadge) levelBadge.textContent = `LEVEL ${level}`;
     state = "playing";
@@ -822,13 +847,38 @@
     const cx = W / 2;
     const cy = H / 2;
 
-    // Deep dark-brown mahogany watch plate
+    // Deep dark-brown / obsidian watch plate (darker in Level 2)
     const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, W * 0.65);
-    bgGrad.addColorStop(0, "#2b190e");
-    bgGrad.addColorStop(0.55, "#190f08");
-    bgGrad.addColorStop(1, "#0b0604");
+    if (currentLevel === 2) {
+      bgGrad.addColorStop(0, "#1d0e07");
+      bgGrad.addColorStop(0.55, "#0d0603");
+      bgGrad.addColorStop(1, "#040201");
+    } else {
+      bgGrad.addColorStop(0, "#2b190e");
+      bgGrad.addColorStop(0.55, "#190f08");
+      bgGrad.addColorStop(1, "#0b0604");
+    }
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
+
+    // Level 2: dual interlocking pocketwatch dial interiors + glowing orange energy conduits
+    if (currentLevel === 2) {
+      [250, 650].forEach((dx) => {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 140, 43, 0.22)";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(dx, cy, 175, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(255, 140, 43, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(dx, cy, 165, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
 
     // Outer pocketwatch bezel ring
     ctx.save();
