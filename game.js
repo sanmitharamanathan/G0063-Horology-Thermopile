@@ -104,12 +104,15 @@
     y: H - 42,
     w: 36,
     h: 48,
-    speed: 340,
+    maxSpeed: 360,
+    accel: 2400,
+    friction: 2000,
     vx: 0,
     vy: 0,
-    jumpForce: 540,
-    gravity: 1350,
+    jumpForce: 560,
+    gravity: 1400,
     onGround: true,
+    coyoteTimer: 0,
     facing: 1,
     animTime: 0,
     animState: "idle"
@@ -302,27 +305,56 @@
     // Passive cooling
     heat = Math.max(0, heat - 3.5 * dt);
 
-    // Explorer movement & jump physics
+    // Explorer movement with acceleration, friction, gravity, and coyote time
     let dir = 0;
     if (keys.left) dir -= 1;
     if (keys.right) dir += 1;
 
-    player.vx = dir * player.speed;
-    if (dir !== 0) player.facing = dir;
+    if (dir !== 0) {
+      player.vx += dir * player.accel * dt;
+      player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+      player.facing = dir;
+    } else {
+      const decel = player.friction * dt;
+      if (Math.abs(player.vx) <= decel) player.vx = 0;
+      else player.vx -= Math.sign(player.vx) * decel;
+    }
 
-    if (keys.up && player.onGround) {
+    if (player.onGround) player.coyoteTimer = 0.09;
+    else player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+
+    if (keys.up && player.coyoteTimer > 0) {
       player.vy = -player.jumpForce;
       player.onGround = false;
+      player.coyoteTimer = 0;
       spawnParticles(player.x, player.y + player.h / 2, "rgba(220, 235, 240, 0.7)", 6, 80);
       playTone(320, "triangle", 0.08, 0.06);
     }
 
+    // Variable jump height when releasing jump key early
+    if (!keys.up && player.vy < -180) {
+      player.vy += player.gravity * 1.4 * dt;
+    }
+
     const prevBottom = player.y + player.h / 2;
-    player.vy += player.gravity * dt;
+    player.vy = Math.min(900, player.vy + player.gravity * dt);
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
-    player.x = Math.max(player.w / 2 + 16, Math.min(W - player.w / 2 - 16, player.x));
+    // Keep player strictly within horizontal & top boundaries
+    const minX = player.w / 2 + 16;
+    const maxX = W - player.w / 2 - 16;
+    if (player.x < minX) {
+      player.x = minX;
+      player.vx = 0;
+    } else if (player.x > maxX) {
+      player.x = maxX;
+      player.vx = 0;
+    }
+    if (player.y - player.h / 2 < 12) {
+      player.y = 12 + player.h / 2;
+      if (player.vy < 0) player.vy = 0;
+    }
 
     // Platform & floor collisions
     player.onGround = false;
