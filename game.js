@@ -10,6 +10,7 @@
   const soundToggle = document.getElementById("soundToggle");
 
   const scoreDisplay = document.getElementById("scoreDisplay");
+  const thermalDisplay = document.getElementById("thermalDisplay");
   const multiDisplay = document.getElementById("multiDisplay");
   const livesDisplay = document.getElementById("livesDisplay");
   const heatFill = document.getElementById("heatFill");
@@ -90,6 +91,8 @@
   // Game state
   let state = "start"; // "start" | "playing" | "gameover"
   let score = 0;
+  let thermalEnergy = 0;
+  let thermopileMode = "hot"; // "hot" | "cold"
   let multiplier = 1;
   let lives = 3;
   let heat = 0;
@@ -125,6 +128,11 @@
     { x: 605, y: 410, w: 175, h: 14 }
   ];
 
+  const thermalNodes = {
+    hot: { x: 120, y: 210, r: 18, color: "#ff8c2b", label: "HOT NODE" },
+    cold: { x: 780, y: 210, r: 18, color: "#4fd8eb", label: "COLD NODE" }
+  };
+
   const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
@@ -132,6 +140,8 @@
 
   function resetGame() {
     score = 0;
+    thermalEnergy = 0;
+    thermopileMode = "hot";
     multiplier = 1;
     lives = 3;
     heat = 0;
@@ -172,6 +182,7 @@
 
   function updateHUD() {
     scoreDisplay.textContent = String(score).padStart(4, "0");
+    thermalDisplay.textContent = `${thermalEnergy} J`;
     multiDisplay.textContent = `x${multiplier}`;
     livesDisplay.textContent = "⚙".repeat(Math.max(0, lives)) || "—";
     const clampedHeat = Math.max(0, Math.min(100, Math.round(heat)));
@@ -387,6 +398,28 @@
     if (!player.onGround) player.animState = "jump";
     else if (Math.abs(player.vx) > 10) player.animState = "walk";
     else player.animState = "idle";
+
+    // Two-mode Thermopile Node collection (Hot <-> Cold differential)
+    const activeNode = thermalNodes[thermopileMode];
+    if (Math.hypot(player.x - activeNode.x, player.y - activeNode.y) < activeNode.r + 24) {
+      const gained = 50 * multiplier;
+      thermalEnergy += gained;
+      score += gained;
+      if (thermopileMode === "hot") {
+        heat = Math.min(100, heat + 10);
+        thermopileMode = "cold";
+        spawnParticles(activeNode.x, activeNode.y, "#ff8c2b", 16, 160);
+        addPopup(activeNode.x, activeNode.y - 20, `+${gained} J (HOT)`, "#ff8c2b");
+        playTone(580, "sine", 0.14, 0.08);
+      } else {
+        heat = Math.max(0, heat - 18);
+        thermopileMode = "hot";
+        spawnParticles(activeNode.x, activeNode.y, "#4fd8eb", 16, 160);
+        addPopup(activeNode.x, activeNode.y - 20, `+${gained} J (COLD)`, "#4fd8eb");
+        playTone(760, "triangle", 0.14, 0.08);
+      }
+      updateHUD();
+    }
 
     // Spawning
     spawnTimer -= dt;
@@ -778,6 +811,45 @@
     ctx.restore();
   }
 
+  function drawThermalNodes() {
+    Object.entries(thermalNodes).forEach(([mode, node]) => {
+      const isActive = thermopileMode === mode;
+      const pulse = 1 + Math.sin(elapsed * 5) * 0.12;
+      const r = node.r * (isActive ? pulse : 0.85);
+
+      ctx.save();
+      ctx.translate(node.x, node.y);
+
+      // Outer glowing aura
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 2.6);
+      aura.addColorStop(0, isActive ? node.color : "rgba(180,180,180,0.18)");
+      aura.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core orb
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = isActive ? node.color : "#3b2c22";
+      ctx.shadowColor = node.color;
+      ctx.shadowBlur = isActive ? 18 : 4;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f3e5c8";
+      ctx.stroke();
+
+      // Label
+      ctx.shadowBlur = 0;
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = isActive ? "#f3e5c8" : "#8b775c";
+      ctx.fillText(node.label, 0, -r - 10);
+      ctx.restore();
+    });
+  }
+
   function draw() {
     ctx.save();
     if (shakeTime > 0) {
@@ -787,6 +859,9 @@
 
     // Pocketwatch interior background
     drawPocketwatchInterior();
+
+    // Hot & Cold Thermopile Nodes
+    drawThermalNodes();
 
     // Items
     items.forEach((it) => {
