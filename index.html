@@ -79,6 +79,26 @@
         </div>
       </div>
 
+      <!-- Level 1 Victory Overlay -->
+      <div id="victoryScreen" class="overlay">
+        <div class="plaque">
+          <div class="rivet tl"></div>
+          <div class="rivet tr"></div>
+          <div class="rivet bl"></div>
+          <div class="rivet br"></div>
+          <h2>LEVEL 1 COMPLETE!</h2>
+          <p class="subtitle">Congratulations! The Auxiliary Door is open.</p>
+          <div class="final-stats">
+            <div><span>COMPLETION TIME</span><strong id="victoryTime">0.0s</strong></div>
+            <div><span>COLLECTED ENERGY</span><strong id="victoryEnergy">0 J</strong></div>
+          </div>
+          <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+            <button id="nextLevelBtn" class="brass-btn primary">CONTINUE TO LEVEL 2</button>
+            <button id="victoryRestartBtn" class="brass-btn">RESTART</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Game Over Overlay -->
       <div id="gameOverScreen" class="overlay">
         <div class="plaque">

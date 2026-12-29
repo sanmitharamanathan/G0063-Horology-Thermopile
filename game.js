@@ -4,9 +4,12 @@
 
   const startScreen = document.getElementById("startScreen");
   const pauseScreen = document.getElementById("pauseScreen");
+  const victoryScreen = document.getElementById("victoryScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
   const startBtn = document.getElementById("startBtn");
   const resumeBtn = document.getElementById("resumeBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const victoryRestartBtn = document.getElementById("victoryRestartBtn");
   const restartBtn = document.getElementById("restartBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const ventBtn = document.getElementById("ventBtn");
@@ -19,8 +22,11 @@
   const livesDisplay = document.getElementById("livesDisplay");
   const heatFill = document.getElementById("heatFill");
   const heatText = document.getElementById("heatText");
+  const victoryTimeEl = document.getElementById("victoryTime");
+  const victoryEnergyEl = document.getElementById("victoryEnergy");
   const finalScoreEl = document.getElementById("finalScore");
   const bestScoreEl = document.getElementById("bestScore");
+  const levelBadge = document.querySelector(".level-badge");
 
   const W = canvas.width;
   const H = canvas.height;
@@ -200,14 +206,25 @@
     updateHUD();
   }
 
-  function startGame() {
+  function startGame(level = 1) {
     resetGame();
+    if (levelBadge) levelBadge.textContent = `LEVEL ${level}`;
     state = "playing";
     startScreen.classList.remove("active");
     pauseScreen.classList.remove("active");
+    victoryScreen.classList.remove("active");
     gameOverScreen.classList.remove("active");
     pauseBtn.textContent = "⏸";
     playTone(440, "triangle", 0.15, 0.08);
+  }
+
+  function showVictory() {
+    state = "victory";
+    victoryTimeEl.textContent = `${elapsed.toFixed(1)}s`;
+    victoryEnergyEl.textContent = `${thermalEnergy} J`;
+    victoryScreen.classList.add("active");
+    playTone(660, "triangle", 0.15, 0.08);
+    setTimeout(() => playTone(880, "sine", 0.25, 0.08), 100);
   }
 
   function togglePause() {
@@ -366,10 +383,12 @@
     if (e.touches[0]) movePointer(e.touches[0].clientX);
   }, { passive: true });
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => startGame(1));
   resumeBtn.addEventListener("click", togglePause);
   pauseBtn.addEventListener("click", togglePause);
-  restartBtn.addEventListener("click", startGame);
+  nextLevelBtn.addEventListener("click", () => startGame(2));
+  victoryRestartBtn.addEventListener("click", () => startGame(1));
+  restartBtn.addEventListener("click", () => startGame(1));
   ventBtn.addEventListener("click", ventSteam);
 
   function update(dt) {
@@ -557,9 +576,8 @@
       if (Math.hypot(player.x - auxDoor.x, player.y - doorCenterY) < 34) {
         score += 500;
         addPopup(auxDoor.x, auxDoor.y - 30, "LEVEL 1 COMPLETE! +500V", "#4fd8eb");
-        playTone(660, "triangle", 0.15, 0.08);
-        setTimeout(() => playTone(880, "sine", 0.25, 0.08), 100);
-        endGame();
+        updateHUD();
+        showVictory();
         return;
       }
     }
