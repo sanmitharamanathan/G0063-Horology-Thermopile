@@ -743,9 +743,13 @@
         triggerEnergyCollectEffect(auxDoor.x, doorCenterY, "#e7c275");
         spawnParticles(auxDoor.x, doorCenterY, "#e7c275", 22, 180);
         addPopup(auxDoor.x, auxDoor.y - 16, "AUX DOOR OPENED!", "#e7c275");
-        // Mechanical bolt clank + servo hum
-        playTone(150, "square", 0.14, 0.1);
-        setTimeout(() => playTone(220, "sawtooth", 0.35, 0.07), 90);
+        // Impressive mechanical clank + rising harmonic chord + steam hiss
+        shakeTime = 0.4;
+        playSteamHiss();
+        playTone(130, "square", 0.18, 0.11);
+        setTimeout(() => playTone(220, "sawtooth", 0.35, 0.08), 80);
+        setTimeout(() => playTone(440, "triangle", 0.3, 0.08), 180);
+        setTimeout(() => playTone(660, "sine", 0.35, 0.07), 280);
         updateHUD();
       }
     }
@@ -1316,8 +1320,13 @@
     const { x, y, w, h, unlocked, openProgress, cost } = auxDoor;
     const left = x - w / 2;
     const slide = openProgress * (w * 0.48);
+    const gearSpeed = unlocked ? 3.5 : 0.4;
 
     ctx.save();
+    // Animated flanking mechanical gears on the emergency exit frame
+    drawGear(left - 10, y + 14, 16, 8, elapsed * gearSpeed, "#6e4b18", "#e7c275", 4);
+    drawGear(left + w + 10, y + 14, 16, 8, -elapsed * gearSpeed, "#6e4b18", "#e7c275", 4);
+
     // Door frame
     ctx.fillStyle = "#160e09";
     ctx.strokeStyle = "#b88635";
