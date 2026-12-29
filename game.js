@@ -161,6 +161,13 @@
     { x: 450, y: 195, r: 18, color: "#ffd166", label: "NODE 3 (CORE)", energy: 0, maxEnergy: 50, type: "core" }
   ];
   let activeNodeIndex = 0;
+  let gravityDir = 0; // 0: Down, 1: Left, 2: Up, 3: Right (90° clockwise steps)
+  const GRAVITY_VECTORS = [
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 0, y: -1 },
+    { x: 1, y: 0 }
+  ];
 
   const coolingEmbers = [
     { x: 208, y: 390, r: 15, activated: false },
@@ -228,6 +235,7 @@
     auxDoor.unlocked = false;
     auxDoor.openProgress = 0;
     activeNodeIndex = 0;
+    gravityDir = 0;
     heatNodes.forEach((n) => { n.energy = 0; });
     updateHUD();
   }
@@ -311,6 +319,13 @@
     }
   }
 
+  function rotateGravity() {
+    gravityDir = (gravityDir + 1) % 4;
+    shakeTime = Math.max(shakeTime, 0.14);
+    addPopup(player.x, player.y - 26, "GRAVITY 90° ↻", "#ffd166");
+    playTone(280, "sine", 0.1, 0.05);
+  }
+
   function addPopup(x, y, text, color) {
     popups.push({ x, y, text, color, life: 0.85 });
   }
@@ -329,6 +344,7 @@
     heat = Math.max(0, heat - 42);
     shakeTime = 0.22;
     playSteamHiss();
+    rotateGravity();
 
     // Steam burst particles
     for (let i = 0; i < 28; i++) {
@@ -438,61 +454,78 @@
     // Passive cooling
     heat = Math.max(0, heat - 3.5 * dt);
 
-    // Explorer movement with acceleration, friction, gravity, and coyote time
+    // Explorer movement with 90° clockwise gravity rotation
+    const g = GRAVITY_VECTORS[gravityDir];
+    const rightVec = { x: g.y, y: -g.x }; // perpendicular to gravity
+
     let dir = 0;
     if (keys.left) dir -= 1;
     if (keys.right) dir += 1;
 
+    if (dir !== 0) player.facing = dir;
+
+    if (keys.up && player.coyoteTimer > 0) {
+      player.vx = -g.x * player.jumpForce + dir * player.maxSpeed * 0.5;
+      player.vy = -g.y * player.jumpForce + dir * player.maxSpeed * 0.5;
+      player.onGround = false;
+      player.coyoteTimer = 0;
+      spawnParticles(player.x, player.y, "rgba(220, 235, 240, 0.7)", 6, 80);
+      playTone(320, "triangle", 0.08, 0.06);
+      rotateGravity();
+    }
+
+    // Apply perpendicular movement & gravity
+    const perpSpeed = player.vx * rightVec.x + player.vy * rightVec.y;
+    let newPerp = perpSpeed;
     if (dir !== 0) {
-      player.vx += dir * player.accel * dt;
-      player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
-      player.facing = dir;
+      newPerp += dir * player.accel * dt;
+      newPerp = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, newPerp));
     } else {
       const decel = player.friction * dt;
-      if (Math.abs(player.vx) <= decel) player.vx = 0;
-      else player.vx -= Math.sign(player.vx) * decel;
+      if (Math.abs(newPerp) <= decel) newPerp = 0;
+      else newPerp -= Math.sign(newPerp) * decel;
     }
+
+    const gravSpeed = Math.min(900, (player.vx * g.x + player.vy * g.y) + player.gravity * dt);
+    player.vx = rightVec.x * newPerp + g.x * gravSpeed;
+    player.vy = rightVec.y * newPerp + g.y * gravSpeed;
 
     if (player.onGround) player.coyoteTimer = 0.09;
     else player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
 
-    if (keys.up && player.coyoteTimer > 0) {
-      player.vy = -player.jumpForce;
-      player.onGround = false;
-      player.coyoteTimer = 0;
-      spawnParticles(player.x, player.y + player.h / 2, "rgba(220, 235, 240, 0.7)", 6, 80);
-      playTone(320, "triangle", 0.08, 0.06);
-    }
-
-    // Variable jump height when releasing jump key early
-    if (!keys.up && player.vy < -180) {
-      player.vy += player.gravity * 1.4 * dt;
-    }
-
     const prevBottom = player.y + player.h / 2;
-    player.vy = Math.min(900, player.vy + player.gravity * dt);
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
-    // Keep player strictly within horizontal & top boundaries
-    const minX = player.w / 2 + 16;
-    const maxX = W - player.w / 2 - 16;
-    if (player.x < minX) {
-      player.x = minX;
-      player.vx = 0;
-    } else if (player.x > maxX) {
-      player.x = maxX;
-      player.vx = 0;
-    }
-    if (player.y - player.h / 2 < 12) {
-      player.y = 12 + player.h / 2;
-      if (player.vy < 0) player.vy = 0;
+    // Boundary & ground detection for all 4 gravity orientations
+    player.onGround = false;
+    const padX = player.w / 2 + 16;
+    const padTop = 12 + player.h / 2;
+    const floorY = H - 18 - player.h / 2;
+
+    if (player.x <= padX) {
+      player.x = padX;
+      if (player.vx < 0) player.vx = 0;
+      if (gravityDir === 1) player.onGround = true;
+    } else if (player.x >= W - padX) {
+      player.x = W - padX;
+      if (player.vx > 0) player.vx = 0;
+      if (gravityDir === 3) player.onGround = true;
     }
 
-    // Platform & floor collisions
-    player.onGround = false;
+    if (player.y <= padTop) {
+      player.y = padTop;
+      if (player.vy < 0) player.vy = 0;
+      if (gravityDir === 2) player.onGround = true;
+    } else if (player.y >= floorY) {
+      player.y = floorY;
+      if (player.vy > 0) player.vy = 0;
+      if (gravityDir === 0) player.onGround = true;
+    }
+
+    // Platform landing when gravity is Down
     const newBottom = player.y + player.h / 2;
-    if (player.vy >= 0) {
+    if (gravityDir === 0 && player.vy >= 0) {
       for (const plat of platforms) {
         if (
           player.x + player.w * 0.3 > plat.x &&
@@ -506,13 +539,6 @@
           break;
         }
       }
-    }
-
-    const floorY = H - 18;
-    if (player.y + player.h / 2 >= floorY) {
-      player.y = floorY - player.h / 2;
-      player.vy = 0;
-      player.onGround = true;
     }
 
     // Stationary mechanical obstacle collisions
@@ -575,6 +601,7 @@
       playTone(540 + activeNodeIndex * 110, "triangle", 0.14, 0.08);
 
       activeNodeIndex = (activeNodeIndex + 1) % heatNodes.length;
+      rotateGravity();
       updateHUD();
     }
 
@@ -634,10 +661,12 @@
       spawnTimer = minInterval + Math.random() * 0.25;
     }
 
-    // Update items
+    // Update items (aligned with current gravity vector)
+    const itemG = GRAVITY_VECTORS[gravityDir];
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
-      it.y += it.vy * dt;
+      it.x += itemG.x * it.vy * dt;
+      it.y += itemG.y * it.vy * dt;
       it.rot += it.vrot * dt;
 
       // Collision with player collector
@@ -945,6 +974,7 @@
   function drawPlayer() {
     ctx.save();
     ctx.translate(player.x, player.y);
+    ctx.rotate(gravityDir * (Math.PI / 2));
     ctx.scale(player.facing, 1);
 
     const t = player.animTime;
