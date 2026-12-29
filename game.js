@@ -148,6 +148,18 @@
     openProgress: 0
   };
 
+  const checkpoint = { x: 84, y: H - 42 };
+
+  const hazardGears = [
+    { x: 320, y: 310, r: 26, teeth: 10, speed: 2.2, angle: 0 },
+    { x: 580, y: 310, r: 26, teeth: 10, speed: -2.2, angle: 0.5 }
+  ];
+
+  const mechanicalObstacles = [
+    { x: 350, y: H - 18 - 34, w: 32, h: 34 },
+    { x: 518, y: H - 18 - 34, w: 32, h: 34 }
+  ];
+
   const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
@@ -334,6 +346,9 @@
     bgGears.forEach((g) => {
       g.angle += g.speed * dt;
     });
+    hazardGears.forEach((hg) => {
+      hg.angle += hg.speed * dt;
+    });
 
     if (state !== "playing") return;
 
@@ -419,6 +434,43 @@
       player.y = floorY - player.h / 2;
       player.vy = 0;
       player.onGround = true;
+    }
+
+    // Stationary mechanical obstacle collisions
+    for (const obs of mechanicalObstacles) {
+      const overlapX = Math.min(player.x + player.w / 2, obs.x + obs.w) - Math.max(player.x - player.w / 2, obs.x);
+      const overlapY = Math.min(player.y + player.h / 2, obs.y + obs.h) - Math.max(player.y - player.h / 2, obs.y);
+      if (overlapX > 0 && overlapY > 0) {
+        if (overlapX < overlapY) {
+          if (player.x < obs.x + obs.w / 2) player.x -= overlapX;
+          else player.x += overlapX;
+          player.vx = 0;
+        } else {
+          if (player.y < obs.y + obs.h / 2) {
+            player.y -= overlapY;
+            player.vy = 0;
+            player.onGround = true;
+          } else {
+            player.y += overlapY;
+            player.vy = 0;
+          }
+        }
+      }
+    }
+
+    // Rotating hazard gear collisions -> reset to safe checkpoint
+    for (const hg of hazardGears) {
+      if (Math.hypot(player.x - hg.x, player.y - hg.y) < hg.r + 16) {
+        spawnParticles(player.x, player.y, "#e04638", 16, 160);
+        player.x = checkpoint.x;
+        player.y = checkpoint.y;
+        player.vx = 0;
+        player.vy = 0;
+        shakeTime = 0.25;
+        addPopup(checkpoint.x + 20, checkpoint.y - 28, "CHECKPOINT RESET!", "#e04638");
+        playTone(170, "sawtooth", 0.2, 0.09);
+        break;
+      }
     }
 
     // Animation state
@@ -887,6 +939,51 @@
     ctx.restore();
   }
 
+  function drawHazardsAndCheckpoint() {
+    // Safe Checkpoint pad
+    ctx.save();
+    ctx.fillStyle = "rgba(79, 216, 235, 0.18)";
+    ctx.strokeStyle = "#4fd8eb";
+    ctx.lineWidth = 2;
+    ctx.fillRect(checkpoint.x - 24, H - 22, 48, 6);
+    ctx.strokeRect(checkpoint.x - 24, H - 22, 48, 6);
+    ctx.font = "bold 9px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#4fd8eb";
+    ctx.fillText("SAFE", checkpoint.x, H - 28);
+    ctx.restore();
+
+    // Stationary mechanical obstacles with hazard stripes
+    mechanicalObstacles.forEach((obs) => {
+      ctx.save();
+      ctx.fillStyle = "#2d1d12";
+      ctx.strokeStyle = "#b88635";
+      ctx.lineWidth = 2;
+      ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+      ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+
+      // Warning stripe cap
+      ctx.fillStyle = "#e04638";
+      ctx.fillRect(obs.x + 2, obs.y + 2, obs.w - 4, 6);
+      ctx.restore();
+    });
+
+    // Rotating hazard gears with danger aura
+    hazardGears.forEach((hg) => {
+      ctx.save();
+      const aura = ctx.createRadialGradient(hg.x, hg.y, hg.r * 0.5, hg.x, hg.y, hg.r * 1.8);
+      aura.addColorStop(0, "rgba(224, 70, 56, 0.35)");
+      aura.addColorStop(1, "rgba(224, 70, 56, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(hg.x, hg.y, hg.r * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawGear(hg.x, hg.y, hg.r, hg.teeth, hg.angle, "#7a1f18", "#ff6b57", 4);
+      ctx.restore();
+    });
+  }
+
   function drawAuxDoor() {
     const { x, y, w, h, unlocked, openProgress, cost } = auxDoor;
     const left = x - w / 2;
@@ -1061,6 +1158,9 @@
 
     // Mechanical Auxiliary Door
     drawAuxDoor();
+
+    // Rotating hazard gears, stationary obstacles, and safe checkpoint
+    drawHazardsAndCheckpoint();
 
     // Items
     items.forEach((it) => {
