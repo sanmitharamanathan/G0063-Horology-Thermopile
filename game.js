@@ -19,6 +19,8 @@
   const thermalDisplay = document.getElementById("thermalDisplay");
   const progressDisplay = document.getElementById("progressDisplay");
   const multiDisplay = document.getElementById("multiDisplay");
+  const timerBox = document.getElementById("timerBox");
+  const timerDisplay = document.getElementById("timerDisplay");
   const livesDisplay = document.getElementById("livesDisplay");
   const heatFill = document.getElementById("heatFill");
   const heatText = document.getElementById("heatText");
@@ -111,6 +113,7 @@
   let shakeTime = 0;
   let spawnTimer = 0;
   let elapsed = 0;
+  let emergencyTimer = 90;
   let lastTime = 0;
 
   const player = {
@@ -242,6 +245,8 @@
     shakeTime = 0;
     spawnTimer = 0.4;
     elapsed = 0;
+    emergencyTimer = 90;
+    if (timerBox) timerBox.style.display = currentLevel === 2 ? "flex" : "none";
     player.x = W / 2;
     player.y = H - 42;
     player.vx = 0;
@@ -490,6 +495,14 @@
     if (state !== "playing") return;
 
     elapsed += dt;
+    if (currentLevel === 2) {
+      emergencyTimer -= dt;
+      if (timerDisplay) timerDisplay.textContent = `${Math.max(0, emergencyTimer).toFixed(1)}s`;
+      if (emergencyTimer <= 0) {
+        endGame();
+        return;
+      }
+    }
     if (ventCooldown > 0) ventCooldown = Math.max(0, ventCooldown - dt);
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
