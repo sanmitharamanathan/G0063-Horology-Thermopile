@@ -699,8 +699,9 @@
       updateHUD();
     }
 
-    // Unlock & animate Mechanical Auxiliary Door when sufficient energy is supplied
-    if (!auxDoor.unlocked && thermalEnergy >= auxDoor.cost) {
+    // Unlock & animate Advanced Auxiliary Door only after multi-step node puzzle is complete
+    const allNodesCharged = heatNodes.every((n) => n.energy >= n.maxEnergy);
+    if (!auxDoor.unlocked && allNodesCharged && thermalEnergy >= auxDoor.cost) {
       const doorCenterY = auxDoor.y + auxDoor.h / 2;
       if (Math.hypot(player.x - auxDoor.x, player.y - doorCenterY) < 52) {
         auxDoor.unlocked = true;
@@ -1450,11 +1451,15 @@
   function drawLevelGuidance() {
     ctx.save();
     // Objective banner at top-center
+    const chargedCount = heatNodes.filter((n) => n.energy >= n.maxEnergy).length;
+    const allCharged = chargedCount === heatNodes.length;
     const objectiveText = auxDoor.unlocked
-      ? "LEVEL 1: Enter the Open AUX DOOR!"
-      : thermalEnergy >= auxDoor.cost
-        ? "LEVEL 1: Enough Energy! Approach AUX DOOR (80J)"
-        : `LEVEL 1: Collect ${auxDoor.cost}J from Nodes & Embers (${thermalEnergy}/${auxDoor.cost}J)`;
+      ? `LEVEL ${currentLevel}: Enter the Open AUX DOOR!`
+      : !allCharged
+        ? `PUZZLE: Charge All 3 Nodes in Sequence (${chargedCount}/3 Charged)`
+        : thermalEnergy >= auxDoor.cost
+          ? `PUZZLE COMPLETE! Approach AUX DOOR (${auxDoor.cost}J)`
+          : `Collect ${auxDoor.cost}J to Unlock AUX DOOR (${thermalEnergy}/${auxDoor.cost}J)`;
 
     ctx.fillStyle = "rgba(18, 12, 8, 0.78)";
     ctx.strokeStyle = "#b88635";
