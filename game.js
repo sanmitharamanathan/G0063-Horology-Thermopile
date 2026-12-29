@@ -8,6 +8,10 @@
   const finalVictoryScreen = document.getElementById("finalVictoryScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
   const startBtn = document.getElementById("startBtn");
+  const selectLevel1Btn = document.getElementById("selectLevel1Btn");
+  const selectLevel2Btn = document.getElementById("selectLevel2Btn");
+  const skipLevel1Btn = document.getElementById("skipLevel1Btn");
+  const unlockLevel2Btn = document.getElementById("unlockLevel2Btn");
   const resumeBtn = document.getElementById("resumeBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
   const victoryRestartBtn = document.getElementById("victoryRestartBtn");
@@ -494,6 +498,16 @@
   }, { passive: true });
 
   startBtn.addEventListener("click", () => startGame(1));
+  if (selectLevel1Btn) selectLevel1Btn.addEventListener("click", () => startGame(1));
+  if (selectLevel2Btn) selectLevel2Btn.addEventListener("click", () => startGame(2));
+  if (skipLevel1Btn) skipLevel1Btn.addEventListener("click", () => startGame(2));
+  if (unlockLevel2Btn) {
+    unlockLevel2Btn.addEventListener("click", () => {
+      localStorage.setItem("horology_thermopile_l2_unlocked", "true");
+      unlockLevel2Btn.textContent = "LEVEL 2 UNLOCKED ✓";
+      playTone(660, "triangle", 0.12, 0.08);
+    });
+  }
   resumeBtn.addEventListener("click", togglePause);
   pauseBtn.addEventListener("click", togglePause);
   nextLevelBtn.addEventListener("click", () => startGame(2));
