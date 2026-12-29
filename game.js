@@ -137,6 +137,7 @@
   let items = [];
   let particles = [];
   let popups = [];
+  let energyRings = [];
 
   function resetGame() {
     score = 0;
@@ -158,6 +159,7 @@
     items = [];
     particles = [];
     popups = [];
+    energyRings = [];
     updateHUD();
   }
 
@@ -209,6 +211,14 @@
 
   function addPopup(x, y, text, color) {
     popups.push({ x, y, text, color, life: 0.85 });
+  }
+
+  function triggerEnergyCollectEffect(x, y, color) {
+    energyRings.push({ x, y, r: 10, maxR: 54, life: 0.4, maxLife: 0.4, color });
+    energyRings.push({ x: player.x, y: player.y, r: 14, maxR: 46, life: 0.35, maxLife: 0.35, color });
+    thermalDisplay.classList.remove("pulse");
+    void thermalDisplay.offsetWidth;
+    thermalDisplay.classList.add("pulse");
   }
 
   function ventSteam() {
@@ -443,10 +453,13 @@
         if (it.type === "ember") {
           const pts = 25 * multiplier;
           score += pts;
+          thermalEnergy += pts;
           heat += 14;
-          spawnParticles(it.x, it.y, "#ff8c2b", 12);
-          addPopup(it.x, it.y - 10, `+${pts}V`, "#ff8c2b");
-          playTone(520, "sine", 0.1, 0.07);
+          spawnParticles(it.x, it.y, "#ff8c2b", 16, 170);
+          triggerEnergyCollectEffect(it.x, it.y, "#ff8c2b");
+          addPopup(it.x, it.y - 10, `+${pts} J`, "#ff8c2b");
+          playTone(520, "sine", 0.12, 0.08);
+          setTimeout(() => playTone(780, "triangle", 0.1, 0.05), 35);
         } else if (it.type === "cog") {
           multiplier = Math.min(5, multiplier + 1);
           const pts = 40 * multiplier;
@@ -508,6 +521,15 @@
       pop.y -= 38 * dt;
       pop.life -= dt;
       if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    // Update energy rings
+    for (let i = energyRings.length - 1; i >= 0; i--) {
+      const ring = energyRings[i];
+      ring.life -= dt;
+      const progress = 1 - ring.life / ring.maxLife;
+      ring.r = 10 + (ring.maxR - 10) * progress;
+      if (ring.life <= 0) energyRings.splice(i, 1);
     }
 
     updateHUD();
@@ -925,6 +947,18 @@
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    });
+
+    // Energy rings
+    energyRings.forEach((ring) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ring.life / ring.maxLife);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     });
 

@@ -125,6 +125,16 @@ h1 {
   color: var(--ember);
 }
 
+@keyframes hudPulse {
+  0% { transform: scale(1); text-shadow: 0 0 0 rgba(255, 140, 43, 0); }
+  40% { transform: scale(1.22); text-shadow: 0 0 12px rgba(255, 140, 43, 0.9); }
+  100% { transform: scale(1); text-shadow: 0 0 0 rgba(255, 140, 43, 0); }
+}
+
+.value.pulse {
+  animation: hudPulse 0.32s ease-out;
+}
+
 .stage-wrap {
   position: relative;
   width: 100%;
