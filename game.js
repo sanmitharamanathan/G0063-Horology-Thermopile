@@ -1,0 +1,573 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const startScreen = document.getElementById("startScreen");
+  const gameOverScreen = document.getElementById("gameOverScreen");
+  const startBtn = document.getElementById("startBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const ventBtn = document.getElementById("ventBtn");
+  const soundToggle = document.getElementById("soundToggle");
+
+  const scoreDisplay = document.getElementById("scoreDisplay");
+  const multiDisplay = document.getElementById("multiDisplay");
+  const livesDisplay = document.getElementById("livesDisplay");
+  const heatFill = document.getElementById("heatFill");
+  const heatText = document.getElementById("heatText");
+  const finalScoreEl = document.getElementById("finalScore");
+  const bestScoreEl = document.getElementById("bestScore");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const STORAGE_KEY = "horology_thermopile_best";
+
+  // Simple Web Audio synthesizer for steampunk sound effects
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function playTone(freq, type, duration, gainVal = 0.08) {
+    if (!soundEnabled) return;
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      audioCtx = new AudioContext();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playSteamHiss() {
+    if (!soundEnabled) return;
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      audioCtx = new AudioContext();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const bufferSize = audioCtx.sampleRate * 0.25;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.value = 1200;
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0.12;
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start();
+  }
+
+  soundToggle.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    soundToggle.textContent = soundEnabled ? "🔊" : "🔇";
+  });
+
+  // Background decorative gears
+  const bgGears = [
+    { x: 140, y: 140, r: 78, teeth: 14, speed: 0.25, angle: 0 },
+    { x: 255, y: 205, r: 52, teeth: 10, speed: -0.38, angle: 0.4 },
+    { x: 750, y: 130, r: 90, teeth: 16, speed: -0.2, angle: 0 },
+    { x: 640, y: 220, r: 48, teeth: 9, speed: 0.42, angle: 0.2 },
+    { x: 450, y: 310, r: 120, teeth: 20, speed: 0.12, angle: 0 }
+  ];
+
+  // Game state
+  let state = "start"; // "start" | "playing" | "gameover"
+  let score = 0;
+  let multiplier = 1;
+  let lives = 3;
+  let heat = 0;
+  let ventCooldown = 0;
+  let shakeTime = 0;
+  let spawnTimer = 0;
+  let elapsed = 0;
+  let lastTime = 0;
+
+  const player = {
+    x: W / 2,
+    y: H - 54,
+    w: 112,
+    h: 26,
+    speed: 520,
+    vx: 0
+  };
+
+  const keys = { left: false, right: false };
+  let items = [];
+  let particles = [];
+  let popups = [];
+
+  function resetGame() {
+    score = 0;
+    multiplier = 1;
+    lives = 3;
+    heat = 0;
+    ventCooldown = 0;
+    shakeTime = 0;
+    spawnTimer = 0.4;
+    elapsed = 0;
+    player.x = W / 2;
+    items = [];
+    particles = [];
+    popups = [];
+    updateHUD();
+  }
+
+  function startGame() {
+    resetGame();
+    state = "playing";
+    startScreen.classList.remove("active");
+    gameOverScreen.classList.remove("active");
+    playTone(440, "triangle", 0.15, 0.08);
+  }
+
+  function endGame() {
+    state = "gameover";
+    const prevBest = Number(localStorage.getItem(STORAGE_KEY) || 0);
+    const best = Math.max(prevBest, score);
+    localStorage.setItem(STORAGE_KEY, String(best));
+    finalScoreEl.textContent = score;
+    bestScoreEl.textContent = best;
+    gameOverScreen.classList.add("active");
+    playTone(130, "sawtooth", 0.4, 0.1);
+  }
+
+  function updateHUD() {
+    scoreDisplay.textContent = String(score).padStart(4, "0");
+    multiDisplay.textContent = `x${multiplier}`;
+    livesDisplay.textContent = "⚙".repeat(Math.max(0, lives)) || "—";
+    const clampedHeat = Math.max(0, Math.min(100, Math.round(heat)));
+    heatFill.style.width = `${clampedHeat}%`;
+    heatText.textContent = `${clampedHeat}%`;
+  }
+
+  function spawnParticles(x, y, color, count = 10, speed = 140) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 40 + Math.random() * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        r: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color) {
+    popups.push({ x, y, text, color, life: 0.85 });
+  }
+
+  function ventSteam() {
+    if (state !== "playing" || ventCooldown > 0 || heat < 8) return;
+    ventCooldown = 1.6;
+    heat = Math.max(0, heat - 42);
+    shakeTime = 0.22;
+    playSteamHiss();
+
+    // Steam burst particles
+    for (let i = 0; i < 28; i++) {
+      particles.push({
+        x: player.x + (Math.random() - 0.5) * player.w,
+        y: player.y - 8,
+        vx: (Math.random() - 0.5) * 220,
+        vy: -120 - Math.random() * 200,
+        life: 0.6 + Math.random() * 0.4,
+        maxLife: 1.0,
+        r: 6 + Math.random() * 8,
+        color: "rgba(220, 235, 240, 0.75)"
+      });
+    }
+
+    // Clear nearby hazards
+    items = items.filter((it) => {
+      if (it.type === "hazard" && Math.hypot(it.x - player.x, it.y - player.y) < 190) {
+        spawnParticles(it.x, it.y, "#e04638", 8);
+        addPopup(it.x, it.y, "VENTED!", "#4fd8eb");
+        return false;
+      }
+      return true;
+    });
+
+    updateHUD();
+  }
+
+  function spawnItem() {
+    const roll = Math.random();
+    let type = "ember";
+    if (roll > 0.82) type = "hazard";
+    else if (roll > 0.66) type = "coolant";
+    else if (roll > 0.44) type = "cog";
+
+    const speedBoost = Math.min(180, elapsed * 3.2);
+    items.push({
+      x: 40 + Math.random() * (W - 80),
+      y: -24,
+      r: type === "cog" ? 16 : 14,
+      vy: 150 + Math.random() * 90 + speedBoost,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 4,
+      type
+    });
+  }
+
+  // Input handlers
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+    if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      if (state === "playing") {
+        e.preventDefault();
+        ventSteam();
+      }
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+  });
+
+  function movePointer(clientX) {
+    if (state !== "playing") return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    player.x = Math.max(player.w / 2 + 10, Math.min(W - player.w / 2 - 10, (clientX - rect.left) * scaleX));
+  }
+
+  canvas.addEventListener("mousemove", (e) => movePointer(e.clientX));
+  canvas.addEventListener("touchmove", (e) => {
+    if (e.touches[0]) movePointer(e.touches[0].clientX);
+  }, { passive: true });
+
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+  ventBtn.addEventListener("click", ventSteam);
+
+  function update(dt) {
+    bgGears.forEach((g) => {
+      g.angle += g.speed * dt;
+    });
+
+    if (state !== "playing") return;
+
+    elapsed += dt;
+    if (ventCooldown > 0) ventCooldown = Math.max(0, ventCooldown - dt);
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    // Passive cooling
+    heat = Math.max(0, heat - 3.5 * dt);
+
+    // Keyboard movement
+    let dir = 0;
+    if (keys.left) dir -= 1;
+    if (keys.right) dir += 1;
+    if (dir !== 0) {
+      player.x += dir * player.speed * dt;
+      player.x = Math.max(player.w / 2 + 10, Math.min(W - player.w / 2 - 10, player.x));
+    }
+
+    // Spawning
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnItem();
+      const minInterval = Math.max(0.28, 0.85 - elapsed * 0.01);
+      spawnTimer = minInterval + Math.random() * 0.25;
+    }
+
+    // Update items
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.y += it.vy * dt;
+      it.rot += it.vrot * dt;
+
+      // Collision with player collector
+      const hitX = Math.abs(it.x - player.x) < player.w / 2 + it.r * 0.7;
+      const hitY = it.y + it.r >= player.y - player.h / 2 && it.y - it.r <= player.y + player.h / 2;
+
+      if (hitX && hitY) {
+        if (it.type === "ember") {
+          const pts = 25 * multiplier;
+          score += pts;
+          heat += 14;
+          spawnParticles(it.x, it.y, "#ff8c2b", 12);
+          addPopup(it.x, it.y - 10, `+${pts}V`, "#ff8c2b");
+          playTone(520, "sine", 0.1, 0.07);
+        } else if (it.type === "cog") {
+          multiplier = Math.min(5, multiplier + 1);
+          const pts = 40 * multiplier;
+          score += pts;
+          spawnParticles(it.x, it.y, "#e7c275", 12);
+          addPopup(it.x, it.y - 10, `+${pts}V x${multiplier}`, "#e7c275");
+          playTone(660, "triangle", 0.12, 0.08);
+        } else if (it.type === "coolant") {
+          heat = Math.max(0, heat - 26);
+          score += 15;
+          spawnParticles(it.x, it.y, "#4fd8eb", 12);
+          addPopup(it.x, it.y - 10, "COOLED", "#4fd8eb");
+          playTone(780, "sine", 0.14, 0.06);
+        } else if (it.type === "hazard") {
+          lives -= 1;
+          multiplier = 1;
+          shakeTime = 0.3;
+          spawnParticles(it.x, it.y, "#e04638", 16);
+          addPopup(it.x, it.y - 10, "DAMAGE!", "#e04638");
+          playTone(160, "sawtooth", 0.22, 0.1);
+        }
+
+        items.splice(i, 1);
+
+        if (heat >= 100) {
+          heat = 45;
+          lives -= 1;
+          multiplier = 1;
+          shakeTime = 0.35;
+          addPopup(player.x, player.y - 30, "OVERHEAT!", "#e04638");
+          playTone(140, "square", 0.25, 0.1);
+        }
+
+        updateHUD();
+        if (lives <= 0) {
+          endGame();
+          return;
+        }
+        continue;
+      }
+
+      if (it.y > H + 30) {
+        items.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.y -= 38 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function drawGear(x, y, radius, teeth, angle, fill, stroke) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    const inner = radius * 0.78;
+    for (let i = 0; i < teeth * 2; i++) {
+      const r = i % 2 === 0 ? radius : inner;
+      const a = (i * Math.PI) / teeth;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = "#120c08";
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // Glow under collector based on heat
+    const heatRatio = Math.min(1, heat / 100);
+    const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 75);
+    glow.addColorStop(0, `rgba(255, ${Math.round(160 - heatRatio * 100)}, 40, ${0.25 + heatRatio * 0.35})`);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 75, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass collector body
+    const grad = ctx.createLinearGradient(-player.w / 2, -player.h / 2, player.w / 2, player.h / 2);
+    grad.addColorStop(0, "#e7c275");
+    grad.addColorStop(0.5, "#b88635");
+    grad.addColorStop(1, "#6e4b18");
+
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = "#f7dc9c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-player.w / 2, -player.h / 2, player.w, player.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Thermopile coils
+    ctx.fillStyle = heat > 75 ? "#e04638" : "#ff8c2b";
+    for (let i = -32; i <= 32; i += 16) {
+      ctx.beginPath();
+      ctx.arc(i, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.save();
+    if (shakeTime > 0) {
+      const mag = 6 * (shakeTime / 0.35);
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // Background
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#140e0a");
+    bgGrad.addColorStop(1, "#090604");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle brass grid
+    ctx.strokeStyle = "rgba(184, 134, 53, 0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 45) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 45) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Background clockwork gears
+    bgGears.forEach((g) => {
+      drawGear(g.x, g.y, g.r, g.teeth, g.angle, "rgba(110, 75, 24, 0.16)", "rgba(184, 134, 53, 0.25)");
+    });
+
+    // Items
+    items.forEach((it) => {
+      if (it.type === "cog") {
+        drawGear(it.x, it.y, it.r, 8, it.rot, "#e7c275", "#6e4b18");
+      } else if (it.type === "ember") {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff8c2b";
+        ctx.shadowColor = "#ff8c2b";
+        ctx.shadowBlur = 14;
+        ctx.fill();
+        ctx.restore();
+      } else if (it.type === "coolant") {
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        ctx.rotate(it.rot * 0.3);
+        ctx.fillStyle = "#4fd8eb";
+        ctx.strokeStyle = "#d9fbff";
+        ctx.lineWidth = 2;
+        ctx.shadowColor = "#4fd8eb";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.roundRect(-8, -12, 16, 24, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (it.type === "hazard") {
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        ctx.rotate(it.rot);
+        ctx.fillStyle = "#e04638";
+        ctx.strokeStyle = "#ff9b8f";
+        ctx.lineWidth = 2;
+        ctx.shadowColor = "#e04638";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          const px = Math.cos(a) * it.r;
+          const py = Math.sin(a) * it.r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+
+    // Player
+    drawPlayer();
+
+    // Particles
+    particles.forEach((p) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Floating popups
+    popups.forEach((pop) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pop.life / 0.85);
+      ctx.font = "bold 15px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+    lastTime = timestamp;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  updateHUD();
+  requestAnimationFrame(loop);
+})();

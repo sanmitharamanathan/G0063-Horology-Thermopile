@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Horology Thermopile</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="cabinet">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="gear-icon" aria-hidden="true">⚙</span>
+        <h1>HOROLOGY THERMOPILE</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="gauge-box">
+          <span class="label">VOLTAGE</span>
+          <span id="scoreDisplay" class="value">0000</span>
+        </div>
+        <div class="gauge-box">
+          <span class="label">MULTI</span>
+          <span id="multiDisplay" class="value accent">x1</span>
+        </div>
+        <div class="gauge-box">
+          <span class="label">INTEGRITY</span>
+          <span id="livesDisplay" class="value">⚙⚙⚙</span>
+        </div>
+        <button id="soundToggle" class="brass-btn small" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="900" height="560"></canvas>
+
+      <!-- Start Screen Overlay -->
+      <div id="startScreen" class="overlay active">
+        <div class="plaque">
+          <div class="rivet tl"></div>
+          <div class="rivet tr"></div>
+          <div class="rivet bl"></div>
+          <div class="rivet br"></div>
+          <h2>HOROLOGY THERMOPILE</h2>
+          <p class="subtitle">Clockwork Thermal Generator &amp; Steam Condenser</p>
+          <div class="legend">
+            <div class="legend-item"><span class="dot ember"></span> Thermal Ember: +Voltage &amp; +Heat</div>
+            <div class="legend-item"><span class="dot cog"></span> Brass Cog: +Score &amp; +Multiplier</div>
+            <div class="legend-item"><span class="dot coolant"></span> Coolant Vial: -Heat</div>
+            <div class="legend-item"><span class="dot hazard"></span> Overheat Slag: -Integrity</div>
+          </div>
+          <p class="controls-hint">
+            Move: <strong>Mouse / Touch</strong> or <strong>A / D / ← / →</strong> &nbsp;|&nbsp;
+            Vent Steam: <strong>Space / W / ↑</strong>
+          </p>
+          <button id="startBtn" class="brass-btn primary">START GAME</button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameOverScreen" class="overlay">
+        <div class="plaque">
+          <div class="rivet tl"></div>
+          <div class="rivet tr"></div>
+          <div class="rivet bl"></div>
+          <div class="rivet br"></div>
+          <h2>THERMOPILE RUPTURED</h2>
+          <p class="subtitle">The mainspring has unwound.</p>
+          <div class="final-stats">
+            <div><span>FINAL VOLTAGE</span><strong id="finalScore">0</strong></div>
+            <div><span>BEST RECORD</span><strong id="bestScore">0</strong></div>
+          </div>
+          <button id="restartBtn" class="brass-btn primary">PLAY AGAIN</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="bottom-bar">
+      <div class="heat-meter-wrap">
+        <span class="label">CORE HEAT</span>
+        <div class="heat-track">
+          <div id="heatFill" class="heat-fill"></div>
+        </div>
+        <span id="heatText" class="value">0%</span>
+      </div>
+      <button id="ventBtn" class="brass-btn">VENT STEAM [SPACE]</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
