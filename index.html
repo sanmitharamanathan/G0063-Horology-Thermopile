@@ -103,6 +103,30 @@
         </div>
       </div>
 
+      <!-- Final Victory Overlay (Level 2 Complete) -->
+      <div id="finalVictoryScreen" class="overlay">
+        <div class="plaque">
+          <div class="rivet tl"></div>
+          <div class="rivet tr"></div>
+          <div class="rivet bl"></div>
+          <div class="rivet br"></div>
+          <h2>MASTER HOROLOGIST!</h2>
+          <p class="subtitle">All Thermopile Chambers Stabilized.</p>
+          <div class="final-stats">
+            <div><span>TOTAL SCORE</span><strong id="finalTotalScore">0</strong></div>
+            <div><span>L2 TIME</span><strong id="finalL2Time">0.0s</strong></div>
+          </div>
+          <div class="legend" style="grid-template-columns:1fr; text-align:center; margin-bottom:18px;">
+            <div id="l1Summary">Level 1: —</div>
+            <div id="l2Summary">Level 2: —</div>
+          </div>
+          <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+            <button id="playAgainFinalBtn" class="brass-btn primary">PLAY AGAIN</button>
+            <button id="mainMenuBtn" class="brass-btn">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Game Over Overlay -->
       <div id="gameOverScreen" class="overlay">
         <div class="plaque">

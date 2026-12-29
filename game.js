@@ -5,11 +5,14 @@
   const startScreen = document.getElementById("startScreen");
   const pauseScreen = document.getElementById("pauseScreen");
   const victoryScreen = document.getElementById("victoryScreen");
+  const finalVictoryScreen = document.getElementById("finalVictoryScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
   const startBtn = document.getElementById("startBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
   const victoryRestartBtn = document.getElementById("victoryRestartBtn");
+  const playAgainFinalBtn = document.getElementById("playAgainFinalBtn");
+  const mainMenuBtn = document.getElementById("mainMenuBtn");
   const restartBtn = document.getElementById("restartBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const ventBtn = document.getElementById("ventBtn");
@@ -26,6 +29,10 @@
   const heatText = document.getElementById("heatText");
   const victoryTimeEl = document.getElementById("victoryTime");
   const victoryEnergyEl = document.getElementById("victoryEnergy");
+  const finalTotalScoreEl = document.getElementById("finalTotalScore");
+  const finalL2TimeEl = document.getElementById("finalL2Time");
+  const l1SummaryEl = document.getElementById("l1Summary");
+  const l2SummaryEl = document.getElementById("l2Summary");
   const finalScoreEl = document.getElementById("finalScore");
   const bestScoreEl = document.getElementById("bestScore");
   const levelBadge = document.querySelector(".level-badge");
@@ -103,6 +110,7 @@
   // Game state
   let state = "start"; // "start" | "playing" | "paused" | "victory" | "gameover"
   let currentLevel = 1;
+  let level1Result = { time: 0, energy: 0, score: 0 };
   let score = 0;
   let thermalEnergy = 0;
   let thermopileMode = "hot"; // "hot" | "cold"
@@ -287,6 +295,7 @@
     startScreen.classList.remove("active");
     pauseScreen.classList.remove("active");
     victoryScreen.classList.remove("active");
+    finalVictoryScreen.classList.remove("active");
     gameOverScreen.classList.remove("active");
     pauseBtn.textContent = "⏸";
     playTone(440, "triangle", 0.15, 0.08);
@@ -294,11 +303,30 @@
 
   function showVictory() {
     state = "victory";
-    victoryTimeEl.textContent = `${elapsed.toFixed(1)}s`;
-    victoryEnergyEl.textContent = `${thermalEnergy} J`;
-    victoryScreen.classList.add("active");
+    if (currentLevel === 1) {
+      level1Result = { time: elapsed, energy: thermalEnergy, score };
+      victoryTimeEl.textContent = `${elapsed.toFixed(1)}s`;
+      victoryEnergyEl.textContent = `${thermalEnergy} J`;
+      victoryScreen.classList.add("active");
+    } else {
+      const totalScore = level1Result.score + score;
+      finalTotalScoreEl.textContent = totalScore;
+      finalL2TimeEl.textContent = `${elapsed.toFixed(1)}s`;
+      l1SummaryEl.textContent = `Level 1: ${level1Result.time.toFixed(1)}s | ${level1Result.energy} J | ${level1Result.score} V`;
+      l2SummaryEl.textContent = `Level 2: ${elapsed.toFixed(1)}s | ${thermalEnergy} J | ${score} V`;
+      finalVictoryScreen.classList.add("active");
+    }
     playTone(660, "triangle", 0.15, 0.08);
     setTimeout(() => playTone(880, "sine", 0.25, 0.08), 100);
+  }
+
+  function goToMainMenu() {
+    state = "start";
+    finalVictoryScreen.classList.remove("active");
+    victoryScreen.classList.remove("active");
+    gameOverScreen.classList.remove("active");
+    pauseScreen.classList.remove("active");
+    startScreen.classList.add("active");
   }
 
   function togglePause() {
@@ -470,6 +498,8 @@
   pauseBtn.addEventListener("click", togglePause);
   nextLevelBtn.addEventListener("click", () => startGame(2));
   victoryRestartBtn.addEventListener("click", () => startGame(1));
+  playAgainFinalBtn.addEventListener("click", () => startGame(1));
+  mainMenuBtn.addEventListener("click", goToMainMenu);
   restartBtn.addEventListener("click", () => startGame(1));
   ventBtn.addEventListener("click", ventSteam);
 
