@@ -133,6 +133,11 @@
     cold: { x: 780, y: 210, r: 18, color: "#4fd8eb", label: "COLD NODE" }
   };
 
+  const coolingEmbers = [
+    { x: 208, y: 390, r: 15, activated: false },
+    { x: 692, y: 390, r: 15, activated: false }
+  ];
+
   const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
@@ -160,6 +165,7 @@
     particles = [];
     popups = [];
     energyRings = [];
+    coolingEmbers.forEach((ce) => { ce.activated = false; });
     updateHUD();
   }
 
@@ -430,6 +436,24 @@
       }
       updateHUD();
     }
+
+    // Transfer collected thermal energy to cooling embers near mechanical platforms
+    const TRANSFER_COST = 30;
+    coolingEmbers.forEach((ce) => {
+      if (!ce.activated && thermalEnergy >= TRANSFER_COST) {
+        if (Math.hypot(player.x - ce.x, player.y - ce.y) < ce.r + 26) {
+          ce.activated = true;
+          thermalEnergy -= TRANSFER_COST;
+          score += 100 * multiplier;
+          triggerEnergyCollectEffect(ce.x, ce.y, "#ff8c2b");
+          spawnParticles(ce.x, ce.y, "#ff8c2b", 18, 170);
+          addPopup(ce.x, ce.y - 22, "EMBER ACTIVATED!", "#ffd166");
+          playTone(620, "triangle", 0.16, 0.09);
+          setTimeout(() => playTone(880, "sine", 0.14, 0.06), 45);
+          updateHUD();
+        }
+      }
+    });
 
     // Spawning
     spawnTimer -= dt;
@@ -833,6 +857,55 @@
     ctx.restore();
   }
 
+  function drawCoolingEmbers() {
+    coolingEmbers.forEach((ce) => {
+      ctx.save();
+      ctx.translate(ce.x, ce.y);
+
+      if (ce.activated) {
+        const pulse = 1 + Math.sin(elapsed * 6) * 0.1;
+        const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, ce.r * 2.8);
+        aura.addColorStop(0, "rgba(255, 165, 45, 0.85)");
+        aura.addColorStop(1, "rgba(255, 100, 20, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, ce.r * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, ce.r * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff9d2b";
+        ctx.shadowColor = "#ff8c2b";
+        ctx.shadowBlur = 18;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffe29a";
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.font = "bold 10px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffe29a";
+        ctx.fillText("ACTIVATED", 0, -ce.r - 8);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, ce.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#333d45";
+        ctx.strokeStyle = "#6c7a89";
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "bold 10px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#9aa8b6";
+        ctx.fillText("COOLING (30J)", 0, -ce.r - 8);
+      }
+
+      ctx.restore();
+    });
+  }
+
   function drawThermalNodes() {
     Object.entries(thermalNodes).forEach(([mode, node]) => {
       const isActive = thermopileMode === mode;
@@ -884,6 +957,9 @@
 
     // Hot & Cold Thermopile Nodes
     drawThermalNodes();
+
+    // Cooling embers near mechanical platforms
+    drawCoolingEmbers();
 
     // Items
     items.forEach((it) => {
