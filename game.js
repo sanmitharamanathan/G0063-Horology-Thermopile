@@ -213,6 +213,18 @@
     { baseX: 610, baseY: 220, x: 610, y: 220, r: 18, rangeX: 120, speed: 2.4, phase: Math.PI }
   ];
 
+  // Moving mechanical platforms (respond to current gravity direction)
+  const movingPlatforms = [
+    { baseX: 450, baseY: 455, x: 450, y: 455, w: 120, h: 14, range: 95, speed: 1.5, phase: 0, dx: 0, dy: 0 },
+    { baseX: 450, baseY: 165, x: 450, y: 165, w: 110, h: 14, range: 85, speed: 1.8, phase: Math.PI, dx: 0, dy: 0 }
+  ];
+
+  // Rotating gear bridges
+  const gearBridges = [
+    { x: 220, y: 180, w: 96, h: 14, r: 22, angle: 0, speed: 1.6 },
+    { x: 680, y: 180, w: 96, h: 14, r: 22, angle: 0, speed: -1.6 }
+  ];
+
   const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
@@ -456,6 +468,24 @@
     hazardGears.forEach((hg) => {
       hg.angle += hg.speed * dt;
     });
+    gearBridges.forEach((gb) => {
+      gb.angle += gb.speed * dt;
+    });
+    movingPlatforms.forEach((mp) => {
+      const prevX = mp.x;
+      const prevY = mp.y;
+      const offset = Math.sin(elapsed * mp.speed + mp.phase) * mp.range;
+      // Respond to current gravity: horizontal when Down/Up, vertical when Left/Right
+      if (gravityDir === 0 || gravityDir === 2) {
+        mp.x = mp.baseX - mp.w / 2 + offset;
+        mp.y = mp.baseY;
+      } else {
+        mp.x = mp.baseX - mp.w / 2;
+        mp.y = mp.baseY + offset * 0.65;
+      }
+      mp.dx = mp.x - prevX;
+      mp.dy = mp.y - prevY;
+    });
 
     if (state !== "playing") return;
 
@@ -549,21 +579,41 @@
       if (gravityDir === 0) player.onGround = true;
     }
 
-    // Platform landing when gravity is Down
+    // Platform landing for all platforms (static, moving, and gear bridges) across gravity directions
+    const allPlatforms = [
+      ...platforms,
+      ...movingPlatforms,
+      ...gearBridges.map((gb) => ({ x: gb.x - gb.w / 2, y: gb.y - gb.h / 2, w: gb.w, h: gb.h, dx: 0, dy: 0 }))
+    ];
     const newBottom = player.y + player.h / 2;
-    if (gravityDir === 0 && player.vy >= 0) {
-      for (const plat of platforms) {
-        if (
-          player.x + player.w * 0.3 > plat.x &&
-          player.x - player.w * 0.3 < plat.x + plat.w &&
-          prevBottom <= plat.y + 4 &&
-          newBottom >= plat.y
-        ) {
-          player.y = plat.y - player.h / 2;
-          player.vy = 0;
-          player.onGround = true;
-          break;
-        }
+    const newTop = player.y - player.h / 2;
+    for (const plat of allPlatforms) {
+      const inX = player.x + player.w * 0.3 > plat.x && player.x - player.w * 0.3 < plat.x + plat.w;
+      const inY = player.y + player.h * 0.3 > plat.y && player.y - player.h * 0.3 < plat.y + plat.h;
+      if (gravityDir === 0 && player.vy >= 0 && inX && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+        player.y = plat.y - player.h / 2;
+        player.vy = 0;
+        player.onGround = true;
+        if (plat.dx) player.x += plat.dx;
+        break;
+      } else if (gravityDir === 2 && player.vy <= 0 && inX && newTop <= plat.y + plat.h && newTop >= plat.y) {
+        player.y = plat.y + plat.h + player.h / 2;
+        player.vy = 0;
+        player.onGround = true;
+        if (plat.dx) player.x += plat.dx;
+        break;
+      } else if (gravityDir === 1 && player.vx <= 0 && inY && player.x - player.w / 2 <= plat.x + plat.w && player.x - player.w / 2 >= plat.x) {
+        player.x = plat.x + plat.w + player.w / 2;
+        player.vx = 0;
+        player.onGround = true;
+        if (plat.dy) player.y += plat.dy;
+        break;
+      } else if (gravityDir === 3 && player.vx >= 0 && inY && player.x + player.w / 2 >= plat.x && player.x + player.w / 2 <= plat.x + plat.w) {
+        player.x = plat.x - player.w / 2;
+        player.vx = 0;
+        player.onGround = true;
+        if (plat.dy) player.y += plat.dy;
+        break;
       }
     }
 
@@ -1016,6 +1066,15 @@
 
     // Metallic platforms / catwalks
     platforms.forEach((p) => drawMetallicPlatform(p.x, p.y, p.w, p.h));
+
+    // Moving mechanical platforms
+    movingPlatforms.forEach((mp) => drawMetallicPlatform(mp.x, mp.y, mp.w, mp.h));
+
+    // Rotating gear bridges
+    gearBridges.forEach((gb) => {
+      drawGear(gb.x, gb.y, gb.r, 10, gb.angle, "rgba(138, 95, 32, 0.55)", "#e7c275", 4);
+      drawMetallicPlatform(gb.x - gb.w / 2, gb.y - gb.h / 2, gb.w, gb.h);
+    });
   }
 
   function drawPlayer() {
