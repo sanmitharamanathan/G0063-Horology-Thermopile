@@ -138,6 +138,16 @@
     { x: 692, y: 390, r: 15, activated: false }
   ];
 
+  const auxDoor = {
+    x: W / 2,
+    y: H - 18 - 76,
+    w: 64,
+    h: 76,
+    cost: 80,
+    unlocked: false,
+    openProgress: 0
+  };
+
   const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
@@ -166,6 +176,8 @@
     popups = [];
     energyRings = [];
     coolingEmbers.forEach((ce) => { ce.activated = false; });
+    auxDoor.unlocked = false;
+    auxDoor.openProgress = 0;
     updateHUD();
   }
 
@@ -437,7 +449,25 @@
       updateHUD();
     }
 
-    // Transfer collected thermal energy to cooling embers near mechanical platforms
+    // Unlock & animate Mechanical Auxiliary Door when sufficient energy is supplied
+    if (!auxDoor.unlocked && thermalEnergy >= auxDoor.cost) {
+      const doorCenterY = auxDoor.y + auxDoor.h / 2;
+      if (Math.hypot(player.x - auxDoor.x, player.y - doorCenterY) < 52) {
+        auxDoor.unlocked = true;
+        thermalEnergy -= auxDoor.cost;
+        score += 250 * multiplier;
+        triggerEnergyCollectEffect(auxDoor.x, doorCenterY, "#e7c275");
+        spawnParticles(auxDoor.x, doorCenterY, "#e7c275", 22, 180);
+        addPopup(auxDoor.x, auxDoor.y - 16, "AUX DOOR OPENED!", "#e7c275");
+        // Mechanical bolt clank + servo hum
+        playTone(150, "square", 0.14, 0.1);
+        setTimeout(() => playTone(220, "sawtooth", 0.35, 0.07), 90);
+        updateHUD();
+      }
+    }
+    if (auxDoor.unlocked && auxDoor.openProgress < 1) {
+      auxDoor.openProgress = Math.min(1, auxDoor.openProgress + dt * 0.9);
+    }
     const TRANSFER_COST = 30;
     coolingEmbers.forEach((ce) => {
       if (!ce.activated && thermalEnergy >= TRANSFER_COST) {
@@ -857,6 +887,74 @@
     ctx.restore();
   }
 
+  function drawAuxDoor() {
+    const { x, y, w, h, unlocked, openProgress, cost } = auxDoor;
+    const left = x - w / 2;
+    const slide = openProgress * (w * 0.48);
+
+    ctx.save();
+    // Door frame
+    ctx.fillStyle = "#160e09";
+    ctx.strokeStyle = "#b88635";
+    ctx.lineWidth = 3;
+    ctx.fillRect(left - 4, y - 4, w + 8, h + 4);
+    ctx.strokeRect(left - 4, y - 4, w + 8, h + 4);
+
+    // Inner glowing chamber revealed as door opens
+    if (openProgress > 0) {
+      const innerGrad = ctx.createRadialGradient(x, y + h / 2, 4, x, y + h / 2, w * 0.7);
+      innerGrad.addColorStop(0, "rgba(255, 190, 75, 0.9)");
+      innerGrad.addColorStop(1, "rgba(60, 28, 10, 0.95)");
+      ctx.fillStyle = innerGrad;
+      ctx.fillRect(left, y, w, h);
+    }
+
+    // Left & right sliding brass/iron panels
+    const panelW = w / 2;
+    const drawPanel = (px) => {
+      const pGrad = ctx.createLinearGradient(px, y, px + panelW, y + h);
+      pGrad.addColorStop(0, "#6e4b18");
+      pGrad.addColorStop(0.5, "#3a2312");
+      pGrad.addColorStop(1, "#1e120a");
+      ctx.fillStyle = pGrad;
+      ctx.strokeStyle = "#e7c275";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(px, y, panelW, h);
+      ctx.strokeRect(px, y, panelW, h);
+    };
+
+    drawPanel(left - slide);
+    drawPanel(x + slide);
+
+    // Lock / Status indicator
+    if (!unlocked) {
+      ctx.fillStyle = "#e04638";
+      ctx.shadowColor = "#e04638";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(x, y + h / 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.font = "bold 10px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f3e5c8";
+      ctx.fillText(`AUX DOOR (${cost}J)`, x, y - 10);
+    } else if (openProgress < 1) {
+      ctx.font = "bold 10px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#e7c275";
+      ctx.fillText("OPENING...", x, y - 10);
+    } else {
+      ctx.font = "bold 10px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#4fd8eb";
+      ctx.fillText("OPEN", x, y - 10);
+    }
+
+    ctx.restore();
+  }
+
   function drawCoolingEmbers() {
     coolingEmbers.forEach((ce) => {
       ctx.save();
@@ -960,6 +1058,9 @@
 
     // Cooling embers near mechanical platforms
     drawCoolingEmbers();
+
+    // Mechanical Auxiliary Door
+    drawAuxDoor();
 
     // Items
     items.forEach((it) => {
