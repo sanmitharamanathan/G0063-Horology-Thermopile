@@ -101,14 +101,28 @@
 
   const player = {
     x: W / 2,
-    y: H - 54,
-    w: 112,
-    h: 26,
-    speed: 520,
-    vx: 0
+    y: H - 42,
+    w: 36,
+    h: 48,
+    speed: 340,
+    vx: 0,
+    vy: 0,
+    jumpForce: 540,
+    gravity: 1350,
+    onGround: true,
+    facing: 1,
+    animTime: 0,
+    animState: "idle"
   };
 
-  const keys = { left: false, right: false };
+  const platforms = [
+    { x: 48, y: 250, w: 145, h: 16 },
+    { x: 707, y: 250, w: 145, h: 16 },
+    { x: 120, y: 410, w: 175, h: 14 },
+    { x: 605, y: 410, w: 175, h: 14 }
+  ];
+
+  const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
   let popups = [];
@@ -123,6 +137,11 @@
     spawnTimer = 0.4;
     elapsed = 0;
     player.x = W / 2;
+    player.y = H - 42;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    player.animState = "idle";
     items = [];
     particles = [];
     popups = [];
@@ -235,7 +254,11 @@
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
-    if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      if (state === "playing") e.preventDefault();
+      keys.up = true;
+    }
+    if (e.key === " ") {
       if (state === "playing") {
         e.preventDefault();
         ventSteam();
@@ -246,6 +269,7 @@
   window.addEventListener("keyup", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.up = false;
   });
 
   function movePointer(clientX) {
@@ -278,14 +302,59 @@
     // Passive cooling
     heat = Math.max(0, heat - 3.5 * dt);
 
-    // Keyboard movement
+    // Explorer movement & jump physics
     let dir = 0;
     if (keys.left) dir -= 1;
     if (keys.right) dir += 1;
-    if (dir !== 0) {
-      player.x += dir * player.speed * dt;
-      player.x = Math.max(player.w / 2 + 10, Math.min(W - player.w / 2 - 10, player.x));
+
+    player.vx = dir * player.speed;
+    if (dir !== 0) player.facing = dir;
+
+    if (keys.up && player.onGround) {
+      player.vy = -player.jumpForce;
+      player.onGround = false;
+      spawnParticles(player.x, player.y + player.h / 2, "rgba(220, 235, 240, 0.7)", 6, 80);
+      playTone(320, "triangle", 0.08, 0.06);
     }
+
+    const prevBottom = player.y + player.h / 2;
+    player.vy += player.gravity * dt;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    player.x = Math.max(player.w / 2 + 16, Math.min(W - player.w / 2 - 16, player.x));
+
+    // Platform & floor collisions
+    player.onGround = false;
+    const newBottom = player.y + player.h / 2;
+    if (player.vy >= 0) {
+      for (const plat of platforms) {
+        if (
+          player.x + player.w * 0.3 > plat.x &&
+          player.x - player.w * 0.3 < plat.x + plat.w &&
+          prevBottom <= plat.y + 4 &&
+          newBottom >= plat.y
+        ) {
+          player.y = plat.y - player.h / 2;
+          player.vy = 0;
+          player.onGround = true;
+          break;
+        }
+      }
+    }
+
+    const floorY = H - 18;
+    if (player.y + player.h / 2 >= floorY) {
+      player.y = floorY - player.h / 2;
+      player.vy = 0;
+      player.onGround = true;
+    }
+
+    // Animation state
+    player.animTime += dt;
+    if (!player.onGround) player.animState = "jump";
+    else if (Math.abs(player.vx) > 10) player.animState = "walk";
+    else player.animState = "idle";
 
     // Spawning
     spawnTimer -= dt;
@@ -563,47 +632,116 @@
     drawGear(cx, 108, 34, 12, swing, "rgba(255, 140, 43, 0.2)", "rgba(255, 140, 43, 0.55)", 3);
 
     // Metallic platforms / catwalks
-    drawMetallicPlatform(48, 250, 145, 16);
-    drawMetallicPlatform(707, 250, 145, 16);
-    drawMetallicPlatform(120, 410, 175, 14);
-    drawMetallicPlatform(605, 410, 175, 14);
+    platforms.forEach((p) => drawMetallicPlatform(p.x, p.y, p.w, p.h));
   }
 
   function drawPlayer() {
     ctx.save();
     ctx.translate(player.x, player.y);
+    ctx.scale(player.facing, 1);
 
-    // Glow under collector based on heat
+    const t = player.animTime;
+    const isWalk = player.animState === "walk";
+    const isJump = player.animState === "jump";
+
+    const bob = isWalk ? Math.abs(Math.sin(t * 12)) * -3 : isJump ? -2 : Math.sin(t * 3) * 1.5;
+    const legSwing = isWalk ? Math.sin(t * 12) * 0.55 : isJump ? 0.35 : 0;
+    const armSwing = isWalk ? -Math.sin(t * 12) * 0.45 : isJump ? -0.6 : Math.sin(t * 3) * 0.08;
+
+    // Warm thermopile aura
     const heatRatio = Math.min(1, heat / 100);
-    const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 75);
-    glow.addColorStop(0, `rgba(255, ${Math.round(160 - heatRatio * 100)}, 40, ${0.25 + heatRatio * 0.35})`);
+    const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, 52);
+    glow.addColorStop(0, `rgba(255, ${Math.round(160 - heatRatio * 100)}, 40, ${0.22 + heatRatio * 0.3})`);
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 0, 75, 0, Math.PI * 2);
+    ctx.arc(0, 0, 52, 0, Math.PI * 2);
     ctx.fill();
 
-    // Brass collector body
-    const grad = ctx.createLinearGradient(-player.w / 2, -player.h / 2, player.w / 2, player.h / 2);
-    grad.addColorStop(0, "#e7c275");
-    grad.addColorStop(0.5, "#b88635");
-    grad.addColorStop(1, "#6e4b18");
+    ctx.translate(0, bob);
 
-    ctx.fillStyle = grad;
-    ctx.strokeStyle = "#f7dc9c";
-    ctx.lineWidth = 2;
+    // Back leg
+    ctx.save();
+    ctx.translate(-4, 10);
+    ctx.rotate(-legSwing);
+    ctx.fillStyle = "#4a2e1a";
+    ctx.fillRect(-3, 0, 6, 13);
+    ctx.fillStyle = "#b88635";
+    ctx.fillRect(-4, 10, 8, 4);
+    ctx.restore();
+
+    // Copper steam backpack
+    ctx.fillStyle = "#8a5f20";
+    ctx.strokeStyle = "#e7c275";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-player.w / 2, -player.h / 2, player.w, player.h, 8);
+    ctx.roundRect(-14, -8, 9, 18, 3);
     ctx.fill();
     ctx.stroke();
 
-    // Thermopile coils
+    // Glowing core in backpack
     ctx.fillStyle = heat > 75 ? "#e04638" : "#ff8c2b";
-    for (let i = -32; i <= 32; i += 16) {
-      ctx.beginPath();
-      ctx.arc(i, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.beginPath();
+    ctx.arc(-9.5, 1, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Torso (leather steampunk coat)
+    ctx.fillStyle = "#5c3419";
+    ctx.strokeStyle = "#b88635";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-8, -9, 16, 21, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass belt buckle
+    ctx.fillStyle = "#e7c275";
+    ctx.fillRect(-8, 4, 16, 3);
+
+    // Front leg
+    ctx.save();
+    ctx.translate(4, 10);
+    ctx.rotate(legSwing);
+    ctx.fillStyle = "#6e4427";
+    ctx.fillRect(-3, 0, 6, 13);
+    ctx.fillStyle = "#e7c275";
+    ctx.fillRect(-3, 10, 8, 4);
+    ctx.restore();
+
+    // Head
+    ctx.fillStyle = "#e0b68b";
+    ctx.beginPath();
+    ctx.arc(1, -15, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Explorer cap & brass goggles
+    ctx.fillStyle = "#3a2214";
+    ctx.beginPath();
+    ctx.arc(1, -17, 9, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = "#b88635";
+    ctx.fillRect(-8, -18, 18, 3);
+
+    // Goggle lens
+    ctx.fillStyle = "#4fd8eb";
+    ctx.strokeStyle = "#e7c275";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(5, -16, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Front arm
+    ctx.save();
+    ctx.translate(2, -4);
+    ctx.rotate(armSwing);
+    ctx.fillStyle = "#6e4427";
+    ctx.fillRect(-2.5, 0, 5, 12);
+    ctx.fillStyle = "#e7c275";
+    ctx.beginPath();
+    ctx.arc(0, 12, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     ctx.restore();
   }
