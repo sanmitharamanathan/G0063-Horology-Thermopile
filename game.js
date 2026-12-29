@@ -77,13 +77,14 @@
     soundToggle.textContent = soundEnabled ? "🔊" : "🔇";
   });
 
-  // Background decorative gears
+  // Background decorative gears (interlocking pocketwatch train)
   const bgGears = [
-    { x: 140, y: 140, r: 78, teeth: 14, speed: 0.25, angle: 0 },
-    { x: 255, y: 205, r: 52, teeth: 10, speed: -0.38, angle: 0.4 },
-    { x: 750, y: 130, r: 90, teeth: 16, speed: -0.2, angle: 0 },
-    { x: 640, y: 220, r: 48, teeth: 9, speed: 0.42, angle: 0.2 },
-    { x: 450, y: 310, r: 120, teeth: 20, speed: 0.12, angle: 0 }
+    { x: 150, y: 150, r: 86, teeth: 16, speed: 0.22, angle: 0, spokes: 5 },
+    { x: 268, y: 215, r: 54, teeth: 10, speed: -0.35, angle: 0.3, spokes: 4 },
+    { x: 750, y: 145, r: 94, teeth: 18, speed: -0.18, angle: 0.1, spokes: 6 },
+    { x: 632, y: 222, r: 50, teeth: 10, speed: 0.34, angle: 0.5, spokes: 4 },
+    { x: 450, y: 280, r: 132, teeth: 24, speed: 0.1, angle: 0, spokes: 6 },
+    { x: 450, y: 280, r: 64, teeth: 12, speed: -0.24, angle: 0.2, spokes: 5 }
   ];
 
   // Game state
@@ -378,12 +379,12 @@
     updateHUD();
   }
 
-  function drawGear(x, y, radius, teeth, angle, fill, stroke) {
+  function drawGear(x, y, radius, teeth, angle, fill, stroke, spokes = 5) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.beginPath();
-    const inner = radius * 0.78;
+    const inner = radius * 0.82;
     for (let i = 0; i < teeth * 2; i++) {
       const r = i % 2 === 0 ? radius : inner;
       const a = (i * Math.PI) / teeth;
@@ -399,12 +400,173 @@
     ctx.strokeStyle = stroke;
     ctx.stroke();
 
+    // Inner rim
     ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
-    ctx.fillStyle = "#120c08";
+    ctx.arc(0, 0, radius * 0.68, 0, Math.PI * 2);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Spokes
+    ctx.lineWidth = Math.max(3, radius * 0.09);
+    for (let s = 0; s < spokes; s++) {
+      const sa = (s * Math.PI * 2) / spokes;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(sa) * radius * 0.22, Math.sin(sa) * radius * 0.22);
+      ctx.lineTo(Math.cos(sa) * radius * 0.66, Math.sin(sa) * radius * 0.66);
+      ctx.stroke();
+    }
+
+    // Center hub & rivet
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = "#1a1009";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.09, 0, Math.PI * 2);
+    ctx.fillStyle = "#ff8c2b";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPipe(x1, y1, x2, y2, width) {
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.lineWidth = width;
+    ctx.strokeStyle = "#3a2214";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Golden highlight along pipe
+    ctx.lineWidth = Math.max(2, width * 0.28);
+    ctx.strokeStyle = "rgba(231, 194, 117, 0.35)";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 - width * 0.2);
+    ctx.lineTo(x2, y2 - width * 0.2);
+    ctx.stroke();
+
+    // Flanged joints at ends
+    const drawFlange = (fx, fy) => {
+      ctx.fillStyle = "#8a5f20";
+      ctx.strokeStyle = "#e7c275";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(fx - width * 0.65, fy - width * 0.65, width * 1.3, width * 1.3);
+      ctx.strokeRect(fx - width * 0.65, fy - width * 0.65, width * 1.3, width * 1.3);
+    };
+    drawFlange(x1, y1);
+    drawFlange(x2, y2);
+    ctx.restore();
+  }
+
+  function drawMetallicPlatform(x, y, w, h) {
+    ctx.save();
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, "#6e4b18");
+    grad.addColorStop(0.35, "#3a2312");
+    grad.addColorStop(1, "#1a0f08");
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = "#b88635";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 4);
     ctx.fill();
     ctx.stroke();
+
+    // Warm orange rim highlight
+    ctx.strokeStyle = "rgba(255, 140, 43, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 2);
+    ctx.lineTo(x + w - 4, y + 2);
+    ctx.stroke();
+
+    // Rivets
+    ctx.fillStyle = "#e7c275";
+    for (let rx = x + 12; rx < x + w - 8; rx += 22) {
+      ctx.beginPath();
+      ctx.arc(rx, y + h / 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
+  }
+
+  function drawPocketwatchInterior() {
+    const cx = W / 2;
+    const cy = H / 2;
+
+    // Deep dark-brown mahogany watch plate
+    const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, W * 0.65);
+    bgGrad.addColorStop(0, "#2b190e");
+    bgGrad.addColorStop(0.55, "#190f08");
+    bgGrad.addColorStop(1, "#0b0604");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer pocketwatch bezel ring
+    ctx.save();
+    ctx.strokeStyle = "rgba(184, 134, 53, 0.22)";
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 268, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(231, 194, 117, 0.3)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 258, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Dial tick marks
+    for (let i = 0; i < 60; i++) {
+      const a = (i * Math.PI * 2) / 60;
+      const isHour = i % 5 === 0;
+      const r1 = isHour ? 236 : 244;
+      const r2 = 252;
+      ctx.strokeStyle = isHour ? "rgba(255, 140, 43, 0.45)" : "rgba(231, 194, 117, 0.2)";
+      ctx.lineWidth = isHour ? 2.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Copper & brass pipes
+    drawPipe(40, 55, 220, 55, 14);
+    drawPipe(40, 55, 40, 260, 14);
+    drawPipe(680, 55, 860, 55, 14);
+    drawPipe(860, 55, 860, 260, 14);
+    drawPipe(55, 470, 230, 470, 12);
+    drawPipe(670, 470, 845, 470, 12);
+
+    // Background clockwork gears
+    bgGears.forEach((g) => {
+      drawGear(
+        g.x,
+        g.y,
+        g.r,
+        g.teeth,
+        g.angle,
+        "rgba(138, 95, 32, 0.24)",
+        "rgba(231, 194, 117, 0.38)",
+        g.spokes
+      );
+    });
+
+    // Oscillating balance wheel & hairspring (top-center)
+    const swing = Math.sin(elapsed * 3.2) * 0.45;
+    drawGear(cx, 108, 34, 12, swing, "rgba(255, 140, 43, 0.2)", "rgba(255, 140, 43, 0.55)", 3);
+
+    // Metallic platforms / catwalks
+    drawMetallicPlatform(48, 250, 145, 16);
+    drawMetallicPlatform(707, 250, 145, 16);
+    drawMetallicPlatform(120, 410, 175, 14);
+    drawMetallicPlatform(605, 410, 175, 14);
   }
 
   function drawPlayer() {
@@ -453,33 +615,8 @@
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    // Background
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, "#140e0a");
-    bgGrad.addColorStop(1, "#090604");
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle brass grid
-    ctx.strokeStyle = "rgba(184, 134, 53, 0.06)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 45) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < H; y += 45) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-    }
-
-    // Background clockwork gears
-    bgGears.forEach((g) => {
-      drawGear(g.x, g.y, g.r, g.teeth, g.angle, "rgba(110, 75, 24, 0.16)", "rgba(184, 134, 53, 0.25)");
-    });
+    // Pocketwatch interior background
+    drawPocketwatchInterior();
 
     // Items
     items.forEach((it) => {
