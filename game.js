@@ -207,6 +207,12 @@
     { x: 518, y: H - 18 - 34, w: 32, h: 34 }
   ];
 
+  // Level 2 moving mainspring coils
+  const mainspringCoils = [
+    { baseX: 290, baseY: 430, x: 290, y: 430, r: 18, rangeX: 110, speed: 2.1, phase: 0 },
+    { baseX: 610, baseY: 220, x: 610, y: 220, r: 18, rangeX: 120, speed: 2.4, phase: Math.PI }
+  ];
+
   const keys = { left: false, right: false, up: false };
   let items = [];
   let particles = [];
@@ -595,6 +601,24 @@
         addPopup(checkpoint.x + 20, checkpoint.y - 28, "CHECKPOINT RESET!", "#e04638");
         playTone(170, "sawtooth", 0.2, 0.09);
         break;
+      }
+    }
+
+    // Level 2 moving mainspring coils
+    if (currentLevel === 2) {
+      for (const coil of mainspringCoils) {
+        coil.x = coil.baseX + Math.sin(elapsed * coil.speed + coil.phase) * coil.rangeX;
+        if (Math.hypot(player.x - coil.x, player.y - coil.y) < coil.r + 14) {
+          spawnParticles(player.x, player.y, "#ff8c2b", 16, 160);
+          player.x = checkpoint.x;
+          player.y = checkpoint.y;
+          player.vx = 0;
+          player.vy = 0;
+          shakeTime = 0.25;
+          addPopup(checkpoint.x + 20, checkpoint.y - 28, "COIL HIT!", "#ff8c2b");
+          playTone(160, "sawtooth", 0.2, 0.09);
+          break;
+        }
       }
     }
 
@@ -1149,6 +1173,47 @@
       drawGear(hg.x, hg.y, hg.r, hg.teeth, hg.angle, "#7a1f18", "#ff6b57", 4);
       ctx.restore();
     });
+
+    // Level 2 moving mainspring coils with travel track & warning aura
+    if (currentLevel === 2) {
+      mainspringCoils.forEach((coil) => {
+        ctx.save();
+        // Dashed travel path indicator
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = "rgba(255, 140, 43, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(coil.baseX - coil.rangeX, coil.baseY);
+        ctx.lineTo(coil.baseX + coil.rangeX, coil.baseY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Danger aura
+        const aura = ctx.createRadialGradient(coil.x, coil.y, 4, coil.x, coil.y, coil.r * 1.9);
+        aura.addColorStop(0, "rgba(255, 100, 30, 0.45)");
+        aura.addColorStop(1, "rgba(255, 100, 30, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(coil.x, coil.y, coil.r * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spiral mainspring coil
+        ctx.translate(coil.x, coil.y);
+        ctx.rotate(elapsed * 5);
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 6; a += 0.3) {
+          const sr = (a / (Math.PI * 6)) * coil.r;
+          const sx = Math.cos(a) * sr;
+          const sy = Math.sin(a) * sr;
+          if (a === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
   }
 
   function drawAuxDoor() {
