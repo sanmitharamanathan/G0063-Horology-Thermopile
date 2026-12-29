@@ -162,6 +162,9 @@
   ];
   let activeNodeIndex = 0;
   let gravityDir = 0; // 0: Down, 1: Left, 2: Up, 3: Right (90° clockwise steps)
+  let gravityWarningTimer = 0;
+  let pendingGravityShift = false;
+  let visualGravityAngle = 0;
   const GRAVITY_VECTORS = [
     { x: 0, y: 1 },
     { x: -1, y: 0 },
@@ -236,6 +239,9 @@
     auxDoor.openProgress = 0;
     activeNodeIndex = 0;
     gravityDir = 0;
+    gravityWarningTimer = 0;
+    pendingGravityShift = false;
+    visualGravityAngle = 0;
     heatNodes.forEach((n) => { n.energy = 0; });
     updateHUD();
   }
@@ -320,10 +326,10 @@
   }
 
   function rotateGravity() {
-    gravityDir = (gravityDir + 1) % 4;
-    shakeTime = Math.max(shakeTime, 0.14);
-    addPopup(player.x, player.y - 26, "GRAVITY 90° ↻", "#ffd166");
-    playTone(280, "sine", 0.1, 0.05);
+    if (pendingGravityShift) return;
+    pendingGravityShift = true;
+    gravityWarningTimer = 0.45;
+    playTone(380, "sine", 0.08, 0.05);
   }
 
   function addPopup(x, y, text, color) {
@@ -450,6 +456,20 @@
     elapsed += dt;
     if (ventCooldown > 0) ventCooldown = Math.max(0, ventCooldown - dt);
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    // Handle gravity warning countdown & smooth visual rotation
+    if (pendingGravityShift) {
+      gravityWarningTimer -= dt;
+      if (gravityWarningTimer <= 0) {
+        pendingGravityShift = false;
+        gravityDir = (gravityDir + 1) % 4;
+        shakeTime = Math.max(shakeTime, 0.14);
+        addPopup(player.x, player.y - 26, "GRAVITY 90° ↻", "#ffd166");
+        playTone(240, "triangle", 0.12, 0.07);
+      }
+    }
+    const targetAngle = gravityDir * (Math.PI / 2);
+    visualGravityAngle += (targetAngle - visualGravityAngle) * Math.min(1, dt * 9);
 
     // Passive cooling
     heat = Math.max(0, heat - 3.5 * dt);
@@ -730,9 +750,12 @@
       }
     }
 
-    // Update particles
+    // Update particles (responding to current gravity)
+    const pGrav = GRAVITY_VECTORS[gravityDir];
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
+      p.vx += pGrav.x * 160 * dt;
+      p.vy += pGrav.y * 160 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
@@ -1346,6 +1369,11 @@
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
+    // Smooth screen rotation around center during gravity changes
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(visualGravityAngle * 0.12);
+    ctx.translate(-W / 2, -H / 2);
+
     // Pocketwatch interior background
     drawPocketwatchInterior();
 
@@ -1363,6 +1391,23 @@
 
     // Level 1 visual guidance & objective banner
     if (state === "playing") drawLevelGuidance();
+
+    // Gravity shift warning banner
+    if (pendingGravityShift) {
+      ctx.save();
+      ctx.fillStyle = "rgba(224, 70, 56, 0.85)";
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 140, 48, 280, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = "bold 12px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff3d1";
+      ctx.fillText("⚠ GRAVITY SHIFTING 90° ↻", W / 2, 65);
+      ctx.restore();
+    }
 
     // Items
     items.forEach((it) => {
