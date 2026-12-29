@@ -154,10 +154,13 @@
 
   let platforms = level1Platforms;
 
-  const thermalNodes = {
-    hot: { x: 120, y: 210, r: 18, color: "#ff8c2b", label: "HOT NODE" },
-    cold: { x: 780, y: 210, r: 18, color: "#4fd8eb", label: "COLD NODE" }
-  };
+  // Sequential multi-node thermopile system
+  const heatNodes = [
+    { x: 120, y: 210, r: 18, color: "#ff8c2b", label: "NODE 1 (HOT)", energy: 0, maxEnergy: 50, type: "hot" },
+    { x: 780, y: 210, r: 18, color: "#4fd8eb", label: "NODE 2 (COLD)", energy: 0, maxEnergy: 50, type: "cold" },
+    { x: 450, y: 195, r: 18, color: "#ffd166", label: "NODE 3 (CORE)", energy: 0, maxEnergy: 50, type: "core" }
+  ];
+  let activeNodeIndex = 0;
 
   const coolingEmbers = [
     { x: 208, y: 390, r: 15, activated: false },
@@ -224,6 +227,8 @@
     coolingEmbers.forEach((ce) => { ce.activated = false; });
     auxDoor.unlocked = false;
     auxDoor.openProgress = 0;
+    activeNodeIndex = 0;
+    heatNodes.forEach((n) => { n.energy = 0; });
     updateHUD();
   }
 
@@ -553,25 +558,23 @@
     else if (Math.abs(player.vx) > 10) player.animState = "walk";
     else player.animState = "idle";
 
-    // Two-mode Thermopile Node collection (Hot <-> Cold differential)
-    const activeNode = thermalNodes[thermopileMode];
-    if (Math.hypot(player.x - activeNode.x, player.y - activeNode.y) < activeNode.r + 24) {
-      const gained = 50 * multiplier;
+    // Sequential Multi-Node Thermopile collection
+    const targetNode = heatNodes[activeNodeIndex];
+    if (Math.hypot(player.x - targetNode.x, player.y - targetNode.y) < targetNode.r + 24) {
+      const gained = 35 * multiplier;
+      targetNode.energy = Math.min(targetNode.maxEnergy, targetNode.energy + 25);
       thermalEnergy += gained;
       score += gained;
-      if (thermopileMode === "hot") {
-        heat = Math.min(100, heat + 10);
-        thermopileMode = "cold";
-        spawnParticles(activeNode.x, activeNode.y, "#ff8c2b", 16, 160);
-        addPopup(activeNode.x, activeNode.y - 20, `+${gained} J (HOT)`, "#ff8c2b");
-        playTone(580, "sine", 0.14, 0.08);
-      } else {
-        heat = Math.max(0, heat - 18);
-        thermopileMode = "hot";
-        spawnParticles(activeNode.x, activeNode.y, "#4fd8eb", 16, 160);
-        addPopup(activeNode.x, activeNode.y - 20, `+${gained} J (COLD)`, "#4fd8eb");
-        playTone(760, "triangle", 0.14, 0.08);
-      }
+
+      if (targetNode.type === "hot") heat = Math.min(100, heat + 10);
+      else if (targetNode.type === "cold") heat = Math.max(0, heat - 18);
+
+      triggerEnergyCollectEffect(targetNode.x, targetNode.y, targetNode.color);
+      spawnParticles(targetNode.x, targetNode.y, targetNode.color, 16, 160);
+      addPopup(targetNode.x, targetNode.y - 24, `+${gained} J (STEP ${activeNodeIndex + 1})`, targetNode.color);
+      playTone(540 + activeNodeIndex * 110, "triangle", 0.14, 0.08);
+
+      activeNodeIndex = (activeNodeIndex + 1) % heatNodes.length;
       updateHUD();
     }
 
@@ -1213,8 +1216,8 @@
   }
 
   function drawThermalNodes() {
-    Object.entries(thermalNodes).forEach(([mode, node]) => {
-      const isActive = thermopileMode === mode;
+    heatNodes.forEach((node, idx) => {
+      const isActive = idx === activeNodeIndex;
       const pulse = 1 + Math.sin(elapsed * 5) * 0.12;
       const r = node.r * (isActive ? pulse : 0.85);
 
@@ -1223,7 +1226,7 @@
 
       // Outer glowing aura
       const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 2.6);
-      aura.addColorStop(0, isActive ? node.color : "rgba(180,180,180,0.18)");
+      aura.addColorStop(0, isActive ? node.color : "rgba(180,180,180,0.15)");
       aura.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -1238,15 +1241,31 @@
       ctx.shadowBlur = isActive ? 18 : 4;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#f3e5c8";
+      ctx.strokeStyle = isActive ? "#fff3d1" : "#7c674f";
       ctx.stroke();
 
       // Label
       ctx.shadowBlur = 0;
-      ctx.font = "bold 11px Georgia, serif";
+      ctx.font = "bold 10px Georgia, serif";
       ctx.textAlign = "center";
       ctx.fillStyle = isActive ? "#f3e5c8" : "#8b775c";
       ctx.fillText(node.label, 0, -r - 10);
+
+      // Individual node energy bar
+      const barW = 46;
+      const barH = 5;
+      const fillRatio = node.energy / node.maxEnergy;
+      ctx.fillStyle = "#120c08";
+      ctx.fillRect(-barW / 2, r + 6, barW, barH);
+      ctx.fillStyle = node.color;
+      ctx.fillRect(-barW / 2, r + 6, barW * fillRatio, barH);
+      ctx.strokeStyle = "#b88635";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-barW / 2, r + 6, barW, barH);
+
+      ctx.font = "9px Courier New, monospace";
+      ctx.fillStyle = "#f3e5c8";
+      ctx.fillText(`${node.energy}/${node.maxEnergy}J`, 0, r + 21);
       ctx.restore();
     });
   }
@@ -1276,7 +1295,7 @@
     // Animated directional chevron guiding player to next target
     const target = auxDoor.unlocked || thermalEnergy >= auxDoor.cost
       ? { x: auxDoor.x, y: auxDoor.y - 28, color: "#4fd8eb" }
-      : { x: thermalNodes[thermopileMode].x, y: thermalNodes[thermopileMode].y - 34, color: thermalNodes[thermopileMode].color };
+      : { x: heatNodes[activeNodeIndex].x, y: heatNodes[activeNodeIndex].y - 34, color: heatNodes[activeNodeIndex].color };
 
     const bounce = Math.sin(elapsed * 6) * 5;
     ctx.translate(target.x, target.y + bounce);
