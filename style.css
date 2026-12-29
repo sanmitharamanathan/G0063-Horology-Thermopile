@@ -90,6 +90,17 @@ h1 {
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
 }
 
+.level-badge {
+  background: linear-gradient(180deg, #e7c275 0%, #b88635 100%);
+  color: #1a1007;
+  font-size: 0.72rem;
+  font-weight: bold;
+  letter-spacing: 1.2px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid #f7dc9c;
+}
+
 .hud-stats {
   display: flex;
   align-items: center;

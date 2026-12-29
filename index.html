@@ -12,15 +12,20 @@
       <div class="brand">
         <span class="gear-icon" aria-hidden="true">⚙</span>
         <h1>HOROLOGY THERMOPILE</h1>
+        <span class="level-badge">LEVEL 1</span>
       </div>
       <div class="hud-stats">
         <div class="gauge-box">
-          <span class="label">VOLTAGE</span>
+          <span class="label">SCORE</span>
           <span id="scoreDisplay" class="value">0000</span>
         </div>
         <div class="gauge-box">
-          <span class="label">THERMAL</span>
+          <span class="label">ENERGY</span>
           <span id="thermalDisplay" class="value accent">0 J</span>
+        </div>
+        <div class="gauge-box">
+          <span class="label">PROGRESS</span>
+          <span id="progressDisplay" class="value">0%</span>
         </div>
         <div class="gauge-box">
           <span class="label">MULTI</span>
@@ -30,6 +35,7 @@
           <span class="label">INTEGRITY</span>
           <span id="livesDisplay" class="value">⚙⚙⚙</span>
         </div>
+        <button id="pauseBtn" class="brass-btn small" title="Pause Game (P)">⏸</button>
         <button id="soundToggle" class="brass-btn small" title="Toggle Sound">🔊</button>
       </div>
     </header>
@@ -57,6 +63,19 @@
             Vent Steam: <strong>Space / W / ↑</strong>
           </p>
           <button id="startBtn" class="brass-btn primary">START GAME</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseScreen" class="overlay">
+        <div class="plaque">
+          <div class="rivet tl"></div>
+          <div class="rivet tr"></div>
+          <div class="rivet bl"></div>
+          <div class="rivet br"></div>
+          <h2>CLOCKWORK PAUSED</h2>
+          <p class="subtitle">The thermopile is idling.</p>
+          <button id="resumeBtn" class="brass-btn primary">RESUME</button>
         </div>
       </div>
 

@@ -3,14 +3,18 @@
   const ctx = canvas.getContext("2d");
 
   const startScreen = document.getElementById("startScreen");
+  const pauseScreen = document.getElementById("pauseScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
   const startBtn = document.getElementById("startBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
   const ventBtn = document.getElementById("ventBtn");
   const soundToggle = document.getElementById("soundToggle");
 
   const scoreDisplay = document.getElementById("scoreDisplay");
   const thermalDisplay = document.getElementById("thermalDisplay");
+  const progressDisplay = document.getElementById("progressDisplay");
   const multiDisplay = document.getElementById("multiDisplay");
   const livesDisplay = document.getElementById("livesDisplay");
   const heatFill = document.getElementById("heatFill");
@@ -200,8 +204,22 @@
     resetGame();
     state = "playing";
     startScreen.classList.remove("active");
+    pauseScreen.classList.remove("active");
     gameOverScreen.classList.remove("active");
+    pauseBtn.textContent = "⏸";
     playTone(440, "triangle", 0.15, 0.08);
+  }
+
+  function togglePause() {
+    if (state === "playing") {
+      state = "paused";
+      pauseScreen.classList.add("active");
+      pauseBtn.textContent = "▶";
+    } else if (state === "paused") {
+      state = "playing";
+      pauseScreen.classList.remove("active");
+      pauseBtn.textContent = "⏸";
+    }
   }
 
   function endGame() {
@@ -218,6 +236,10 @@
   function updateHUD() {
     scoreDisplay.textContent = String(score).padStart(4, "0");
     thermalDisplay.textContent = `${thermalEnergy} J`;
+    const pct = auxDoor.unlocked
+      ? 100
+      : Math.min(95, Math.round((thermalEnergy / auxDoor.cost) * 95));
+    progressDisplay.textContent = `${pct}%`;
     multiDisplay.textContent = `x${multiplier}`;
     livesDisplay.textContent = "⚙".repeat(Math.max(0, lives)) || "—";
     const clampedHeat = Math.max(0, Math.min(100, Math.round(heat)));
@@ -321,6 +343,9 @@
         ventSteam();
       }
     }
+    if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+      if (state === "playing" || state === "paused") togglePause();
+    }
   });
 
   window.addEventListener("keyup", (e) => {
@@ -342,6 +367,8 @@
   }, { passive: true });
 
   startBtn.addEventListener("click", startGame);
+  resumeBtn.addEventListener("click", togglePause);
+  pauseBtn.addEventListener("click", togglePause);
   restartBtn.addEventListener("click", startGame);
   ventBtn.addEventListener("click", ventSteam);
 
